@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3a8c"><title>Bancada Natação FCP</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+</head><body>
+<header><span>🏊 Bancada Natação</span></header>
+<div id="main"></div>
+<nav>
+<button data-v="home"><b>⏱️</b>Início</button><button data-v="ath"><b>👥</b>Atletas</button><button data-v="cmp"><b>⚖️</b>Comparar</button><button data-v="cert"><b>🏅</b>Certificado</button><button data-v="data"><b>⚙️</b>Dados</button>
+</nav>
+<div id="toast"></div><div id="busy"><span id="busytxt">A ler…</span></div><div id="modal"></div>
+<input type="file" id="f-prog" accept="application/pdf" hidden>
+<input type="file" id="f-res" accept=".lxf,.lef,.xml,application/pdf,.pdf" hidden multiple>
+<input type="file" id="f-json" accept="application/json,.json" hidden>
+<script src="lib/jszip.min.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,278 @@
+// ===== NÚCLEO (sem DOM): tempos, importadores, base de dados, estatísticas, linha Excel =====
+const Core = (() => {
+  const pad = (n, l = 2) => String(n).padStart(l, '0');
+  const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const titleCase = s => (s || '').toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+
+  // ---------- Tempos ----------
+  function parseTime(v) {
+    if (v == null) return null;
+    let s = String(v).trim().replace(',', '.').replace(/\s/g, '');
+    if (!s) return null;
+    if ((s.match(/\./g) || []).length === 2) s = s.replace('.', ':');
+    const m = /^(?:(\d{1,2}):)?(\d{1,2})\.(\d{1,2})$/.exec(s);
+    if (!m) return null;
+    const mm = +(m[1] || 0), ss = +m[2];
+    if (ss > 59 && m[1]) return null;
+    const t = (mm * 60 + ss) * 100 + +m[3].padEnd(2, '0');
+    return t > 0 ? t : null;
+  }
+  function fmt(cs) {
+    if (cs == null) return '—';
+    const neg = cs < 0; cs = Math.abs(Math.round(cs));
+    const m = Math.floor(cs / 6000), s = Math.floor((cs % 6000) / 100), c = cs % 100;
+    return (neg ? '-' : '') + (m ? `${m}:${pad(s)}.${pad(c)}` : `${s}.${pad(c)}`);
+  }
+  const fmtSec = cs => (Math.abs(cs) / 100).toFixed(2).replace('.', ',') + ' s';
+  function countdown(ms) {
+    if (ms <= 0) { const a = Math.abs(ms), mi = Math.floor(a / 60000); return 'iniciou há ' + (mi >= 60 ? `${Math.floor(mi / 60)}h${pad(mi % 60)}min` : `${mi}min`); }
+    const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), mi = Math.floor((t % 3600) / 60), s = t % 60;
+    if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
+    if (h >= 1) return `${h}h${pad(mi)}min`;
+    if (mi >= 1) return `${mi}min ${pad(s)}s`;
+    return `${s}s`;
+  }
+  const lenexTime = s => { const m = /^(\d+):(\d\d):(\d\d)\.(\d\d)/.exec(s || ''); return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 100 + +m[4] : null; };
+
+  // ---------- Provas ----------
+  const STROKE = { livres: 'livres', free: 'livres', costas: 'costas', back: 'costas', 'bruços': 'bruços', brucos: 'bruços', breast: 'bruços', mariposa: 'mariposa', fly: 'mariposa', estilos: 'estilos', misto: 'estilos', medley: 'estilos' };
+  const evKey = (dist, stroke) => `${dist} ${STROKE[norm(stroke)] || norm(stroke)}`;
+  const EXCEL_EVENTS = ['25 livres', '50 livres', '100 livres', '200 livres', '400 livres', '800 livres', '1500 livres', '25 costas', '50 costas', '100 costas', '200 costas', '25 bruços', '50 bruços', '100 bruços', '200 bruços', '25 mariposa', '50 mariposa', '100 mariposa', '200 mariposa', '100 estilos', '200 estilos', '400 estilos'];
+  const evOrder = k => { const i = EXCEL_EVENTS.indexOf(k); return i < 0 ? 99 : i; };
+  const isFCP = club => { const c = norm(club); return c === 'porto' || c === 'fc porto' || c === 'fcp' || c === 'futebol clube do porto'; };
+  const slug = s => norm(s).replace(/ /g, '-');
+
+  // ---------- Parser do programa (PDF Splash "Startlist") ----------
+  function parseProgram(lines) {
+    lines = lines.map(l => l.replace(/ /g, ' ').replace(/\s+$/, ''));
+    const head = parseHeader(lines);
+    const entries = [], events = {};
+    let cur = null, heat = null, m;
+    const reEv = /^\s*Prova\s+(\d+)\s*,?\s*(Masc\.|Femin\.|Misto)\s*,?\s+(\d+)\s*m\s+(\S+)\s*(.*)$/i;
+    const reDate = /^\s*(\d\d)\/(\d\d)\/(\d{4})\s*-\s*(\d{1,2}):(\d\d)/;
+    const reHeat = /^\s*S[ée]rie\s+(\d+)\s+de\s+(\d+)\s*,\s*(\d\d):(\d\d)/i;
+    const reEnt = /^\s*(\d)\s+(.+?)\s+(\d{4,7})\s+(\d{2})\s+(.+?)\s+(NT|(?:\d+:)?\d{1,2}\.\d{2})\b/;
+    for (const raw of lines) {
+      const l = raw.trim(); if (!l) continue;
+      if (/^Prova\s+\d+/i.test(l)) {
+        m = reEv.exec(l);
+        if (m) {
+          const no = +m[1];
+          if (!cur || cur.no !== no) cur = events[no] || (events[no] = { no, sex: m[2], key: evKey(m[3], m[4]), cat: (m[5] || '').trim(), date: cur && cur.date });
+          else if (m[5] && !cur.cat) cur.cat = m[5].trim();
+        } else cur = null;
+        heat = null; continue;
+      }
+      if (!cur) continue;
+      if ((m = reDate.exec(l))) { cur.date = `${m[3]}-${m[2]}-${m[1]}`; continue; }
+      if ((m = reHeat.exec(l))) { heat = { n: +m[1], of: +m[2], hh: m[3], mm: m[4] }; continue; }
+      if (heat && (m = reEnt.exec(l))) {
+        entries.push({
+          ev: cur.no, key: cur.key, sex: cur.sex, cat: cur.cat, date: cur.date,
+          heat: heat.n, heats: heat.of, time: `${cur.date}T${heat.hh}:${heat.mm}:00`, lane: +m[1],
+          name: m[2].trim(), lic: m[3], yob: m[4], club: m[5].trim(), seed: m[6] === 'NT' ? null : parseTime(m[6])
+        });
+      }
+    }
+    const dates = entries.map(e => e.date).filter(Boolean).sort();
+    return { name: head.name, place: head.place, city: head.city, d1: dates[0], d2: dates[dates.length - 1], entries };
+  }
+  function parseHeader(lines) {
+    let name = '', place = '';
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s*(ASSOCIA|FEDERA)/i.test(lines[i])) {
+        const nx = lines.slice(i + 1).map(x => x.trim()).filter(Boolean);
+        name = nx[0] || ''; place = nx[1] || ''; break;
+      }
+    }
+    return { name: name || 'Competição', place, city: (place.split(',')[0] || '').trim() };
+  }
+
+  // ---------- Parser de resultados em PDF (Splash "ResultList / Resultados completos") ----------
+  function parseResultsPdf(lines) {
+    lines = lines.map(l => l.replace(/ /g, ' ').replace(/\s+$/, ''));
+    const head = parseHeader(lines);
+    const reEv = /^\s*Prova\s+(\d+)\s*,?\s*(Masc\.|Femin\.|Misto)\s*,?\s+(\d+)\s*m\s+(\S+)\s*(.*)$/i;
+    const reDate = /^\s*(\d\d)\/(\d\d)\/(\d{4})\s*-\s*(\d{1,2}):(\d\d)/;
+    const reRec = /^\s*Record[ea]s?\s+\S+\s+(25|50)\s*m/i;
+    const reRes = /^\s*(?:(\d+)\.\s+)?([A-Za-zÀ-ú][^\d]*?)\s+(?:-?\d\.\d\d\s+)?(\d{4,7})\s+(.+?)\s+((?:\d+:)?\d{1,2}\.\d{2})(?:\s+(\d+))?\s*$/;
+    const results = [], athletes = {};
+    let cur = null, cat = '', m; const evs = {}, byKey = {};
+    for (const raw of lines) {
+      const l = raw.trim(); if (!l) continue;
+      if (/^Prova\s+\d+/i.test(l)) {
+        m = reEv.exec(l);
+        if (m) {
+          const no = +m[1];
+          if (!cur || cur.no !== no) cur = evs[no] || (evs[no] = { no, sex: m[2], key: evKey(m[3], m[4]), cat: (m[5] || '').trim(), date: null, course: null });
+          if (!cat || (m[5] || '').trim()) cat = (m[5] || '').trim() || cat;
+        } else cur = null;
+        continue;
+      }
+      if (!cur) continue;
+      if ((m = reDate.exec(l))) { cur.date = `${m[3]}-${m[2]}-${m[1]}`; continue; }
+      if ((m = reRec.exec(l))) { if (!cur.course) cur.course = m[1] === '25' ? 'C' : 'L'; continue; }
+      if ((m = reRes.exec(l))) {
+        const t = parseTime(m[5]); if (!t || !cur.date) continue;
+        const lic = m[3];
+        athletes[lic] = Object.assign(athletes[lic] || {}, { lic, name: titleCase(m[2].trim()), club: m[4].trim(), sex: cur.sex === 'Femin.' ? 'F' : cur.sex === 'Masc.' ? 'M' : athletes[lic] && athletes[lic].sex });
+        const g = !/\s[A-D]$/.test(cat); // lista geral (ex.: "Infantis") vs escalão (ex.: "Infantis B")
+        const key = `${lic}|${cur.date}|${cur.key}`;
+        let r = byKey[key];
+        if (!r) { r = byKey[key] = { l: lic, d: cur.date, k: cur.key, c: cur.course, t, p: null, pg: null, pt: m[6] ? +m[6] : null, cat: null }; results.push(r); }
+        if (m[1]) { if (g) r.pg = +m[1]; else { r.p = +m[1]; r.cat = cat; } } else if (!g && !r.cat) r.cat = cat;
+        continue;
+      }
+      if (/^[A-Za-zÀ-ú ]{4,30}( [A-D])?$/.test(l) && !/^(Lugar|Pontos|Prova|Recorde)/i.test(l)) cat = l; // linha de escalão (ex.: "Infantis B")
+    }
+    const dates = results.map(r => r.d).sort();
+    const course = (results.find(r => r.c) || {}).c || null;
+    results.forEach(r => { r.c = r.c || course; });
+    return { name: head.name, place: head.place, city: head.city, d1: dates[0], d2: dates[dates.length - 1], course, athletes: Object.values(athletes), results };
+  }
+
+  // ---------- Parser Lenex (.lef / .lxf já descomprimido) ----------
+  function parseLenex(xml, DOMParserCtor) {
+    const doc = new DOMParserCtor().parseFromString(xml, 'text/xml');
+    const all = (el, tag) => Array.from(el.getElementsByTagName(tag));
+    const meetEl = all(doc, 'MEET')[0]; if (!meetEl) throw new Error('Ficheiro Lenex sem competição.');
+    const course = meetEl.getAttribute('course') === 'LCM' ? 'L' : 'C';
+    const events = {}; const dates = [];
+    for (const se of all(meetEl, 'SESSION')) {
+      const d = se.getAttribute('date'); if (d) dates.push(d);
+      for (const ev of all(se, 'EVENT')) {
+        const sw = all(ev, 'SWIMSTYLE')[0]; if (!sw) continue;
+        events[ev.getAttribute('eventid')] = { relay: +(sw.getAttribute('relaycount') || 1), key: evKey(sw.getAttribute('distance'), sw.getAttribute('stroke')), date: d, sex: ev.getAttribute('gender') };
+      }
+    }
+    dates.sort();
+    const athletes = [], results = [];
+    for (const cl of all(doc, 'CLUB')) {
+      const club = cl.getAttribute('shortname') || cl.getAttribute('name');
+      for (const a of all(cl, 'ATHLETE')) {
+        const lic = a.getAttribute('license'); if (!lic) continue;
+        athletes.push({ lic, name: titleCase((a.getAttribute('firstname') + ' ' + a.getAttribute('lastname')).trim()), birth: a.getAttribute('birthdate') || null, sex: a.getAttribute('gender'), club: clubFix(cl, club), swr: a.getAttribute('swrid') || null });
+        for (const r of all(a, 'RESULT')) {
+          if (r.getAttribute('status')) continue;
+          const ev = events[r.getAttribute('eventid')]; if (!ev || ev.relay > 1) continue;
+          const t = lenexTime(r.getAttribute('swimtime')); if (!t) continue;
+          results.push({ l: lic, d: ev.date, k: ev.key, c: course, t, p: null, pt: r.getAttribute('points') ? +r.getAttribute('points') : null });
+        }
+      }
+    }
+    return { name: meetEl.getAttribute('name'), place: meetEl.getAttribute('city') || '', city: meetEl.getAttribute('city') || '', d1: dates[0], d2: dates[dates.length - 1], course, athletes, results };
+  }
+  const clubFix = (cl, short) => (cl.getAttribute('code') === 'FCP' || /futebol clube do porto/i.test(cl.getAttribute('name') || '')) ? 'Porto' : short;
+
+  async function readLenexFile(file, JSZipCtor, DOMParserCtor) {
+    const buf = await file.arrayBuffer();
+    const u = new Uint8Array(buf);
+    let xml;
+    if (u[0] === 0x50 && u[1] === 0x4b) { // zip (.lxf)
+      const z = await JSZipCtor.loadAsync(buf);
+      const f = Object.values(z.files).find(x => /\.(lef|xml)$/i.test(x.name));
+      if (!f) throw new Error('O .lxf não contém ficheiro de resultados.');
+      xml = await f.async('string');
+    } else xml = new TextDecoder('utf-8').decode(u);
+    return parseLenex(xml, DOMParserCtor);
+  }
+
+  // ---------- Base de dados (estado) ----------
+  const resKeyOf = r => `${r.l}|${r.d}|${r.k}|${r.c}`;
+  function newState() { return { v: 2, athletes: {}, results: [], meets: {}, follow: [], programs: {}, current: null, callMin: 10 }; }
+
+  // junta um conjunto importado (athletes+results) ao estado; devolve contagens
+  function mergeImport(S, imp, source) {
+    const meetId = slug(imp.name + ' ' + (imp.d1 || ''));
+    let addA = 0, addR = 0, upd = 0;
+    const known = new Set(S.results.map(resKeyOf)), idx = new Map(S.results.map((r, i) => [resKeyOf(r), i]));
+    for (const a of imp.athletes) {
+      const ex = S.athletes[a.lic];
+      if (!ex) { S.athletes[a.lic] = Object.assign({}, a); addA++; }
+      else Object.keys(a).forEach(k => { if (a[k] && (!ex[k] || k === 'club' || k === 'swr' || k === 'birth')) ex[k] = a[k]; });
+    }
+    for (const r of imp.results) {
+      const n = Object.assign({ m: meetId, src: source }, r);
+      const k = resKeyOf(n);
+      if (known.has(k)) {
+        const i = idx.get(k), old = S.results[i];
+        if (old.src === 'manual' || old.src === 'seed' || old.t !== n.t) { S.results[i] = Object.assign({}, { p: old.p, pg: old.pg, cat: old.cat }, n, { p: n.p || old.p, pg: n.pg || old.pg, cat: n.cat || old.cat }); upd++; }
+        else { for (const f of ['p', 'pg', 'pt', 'cat']) if (n[f] && !old[f]) old[f] = n[f]; }
+      } else { S.results.push(n); known.add(k); idx.set(k, S.results.length - 1); addR++; }
+    }
+    S.meets[meetId] = Object.assign(S.meets[meetId] || {}, { name: imp.name, city: imp.city, place: imp.place, d1: imp.d1, d2: imp.d2, course: imp.course || (S.meets[meetId] || {}).course });
+    return { meetId, addA, addR, upd };
+  }
+
+  // resultados de um atleta numa prova/piscina, por data
+  function history(S, lic, key, course, before) {
+    return S.results.filter(r => r.l === lic && r.k === key && (!course || r.c === course) && (!before || r.d < before)).sort((a, b) => a.d.localeCompare(b.d) || a.t - b.t);
+  }
+  function bests(S, lic) { // {key: {C:res, L:res}}
+    const out = {};
+    for (const r of S.results) if (r.l === lic) {
+      const o = out[r.k] || (out[r.k] = {});
+      if (!o[r.c || 'C'] || r.t < o[r.c || 'C'].t) o[r.c || 'C'] = r;
+    }
+    return out;
+  }
+  function analyse(list) {
+    if (!list.length) return null;
+    const cs = list.map(x => x.t), best = Math.min(...cs), avg = Math.round(cs.reduce((a, b) => a + b, 0) / cs.length);
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length, last3 = cs.slice(-3), prev3 = cs.slice(-6, -3);
+    const bi = cs.lastIndexOf(best);
+    return { n: list.length, best, bestAt: list[bi], avg, first: list[0], last: list[list.length - 1], sinceFirst: list[0].t - list[list.length - 1].t, trend: prev3.length ? Math.round(mean(prev3) - mean(last3)) : null };
+  }
+  function message(first, evName, t, hist, seed) {
+    const a = analyse(hist);
+    let s = `🏊 ${first} · ${evName}: *${fmt(t)}*`;
+    if (!a) return s + '\nPrimeiro registo nesta prova – já temos referência para as próximas! 💪';
+    if (t < a.best) s += `\n🏅 RECORDE PESSOAL! Melhorou ${fmtSec(a.best - t)} (anterior ${fmt(a.best)}).`;
+    else if (t === a.best) s += `\n✅ Igualou o melhor tempo (${fmt(a.best)}).`;
+    else s += `\n📈 A ${fmtSec(t - a.best)} do melhor tempo (${fmt(a.best)}).`;
+    const l = a.last;
+    if (t !== a.best) s += t < l.t ? `\nMelhorou ${fmtSec(l.t - t)} face ao último tempo (${fmt(l.t)}).` : t > l.t ? `\nFace ao último tempo (${fmt(l.t)}): +${fmtSec(t - l.t)}.` : '\nIgual ao último tempo.';
+    if (seed) s += `\nInscrição: ${fmt(seed)} (${t < seed ? 'melhorou ' + fmtSec(seed - t) : t === seed ? 'igual' : '+' + fmtSec(t - seed)}).`;
+    return s;
+  }
+
+  // ---------- Linha para o Excel da família ----------
+  const season = d => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 9 ? `${y}/${y + 1}` : `${y - 1}/${y}`; };
+  const CATS = { 8: 'Cadetes D', 9: 'Cadetes C', 10: 'Cadetes B', 11: 'Cadetes A', 12: 'Infantis B', 13: 'Infantis A' };
+  function excelRow(S, lic, meetId) {
+    const a = S.athletes[lic], mt = S.meets[meetId];
+    const rs = S.results.filter(r => r.l === lic && r.m === meetId);
+    const d1 = mt.d1 || rs.map(r => r.d).sort()[0], d2 = mt.d2 || rs.map(r => r.d).sort().pop();
+    const course = (rs[0] && rs[0].c) || mt.course || 'C';
+    const age = a.birth ? +d1.slice(0, 4) - +a.birth.slice(0, 4) : null;
+    const catR = rs.find(r => r.cat); // escalão lido do PDF
+    const pbs = [], places = [];
+    const cells = {}; 
+    for (const r of rs.filter(r => r.c === course).sort((x, y) => x.d.localeCompare(y.d))) {
+      cells[r.k] = fmt(r.t);
+      const prev = S.results.filter(x => x.l === lic && x.k === r.k && x.c === r.c && x.d < r.d).map(x => x.t);
+      if (prev.length && r.t < Math.min(...prev)) pbs.push(r.k);
+      if (r.pg || r.p) places.push(`${r.k}: ` + [r.pg ? `${r.pg}.º geral` : '', r.p ? `${r.p}.º ${r.cat || 'escalão'}` : ''].filter(Boolean).join(' / '));
+    }
+    const notes = [pbs.length ? 'Recordes pessoais: ' + pbs.join(', ') : '', places.length ? 'Lugares: ' + places.join(' · ') : ''].filter(Boolean).join(' — ');
+    const extra = Object.keys(cells).filter(k => EXCEL_EVENTS.indexOf(k) < 0);
+    return {
+      d1, d2, comp: mt.name + (mt.city ? ' — ' + mt.city : ''), pool: course === 'C' ? 'Curta' : 'Longa', tipo: 'Individual', epoca: season(d1),
+      clube: isFCP(a.club) ? 'FCP' : (a.club || ''), escalao: (catR && catR.cat) || (age != null && CATS[age]) || '',
+      cells, notes, ignored: extra
+    };
+  }
+  const EXCEL_HEADERS = ['Data início', 'Data fim', 'Competição', 'Piscina', 'Tipo', 'Época', 'Clube', 'Escalão'].concat(['25 livres', '50 livres', '100 livres', '200 livres', '400 livres', '800 livres', '1500 livres', '25 costas', '50 costas', '100 costas', '200 costas', '25 bruços', '50 bruços', '100 bruços', '200 bruços', '25 mariposa', '50 mariposa', '100 mariposa', '200 mariposa', '100 estilos', '200 estilos', '400 estilos', '25 mariposa + 25 costas', '25 bruços + 25 livres', '25 costas + 25 bruços', 'Outra prova 1', 'Outra prova 2', 'Outra prova 3', 'Notas']);
+  // as colunas do Excel têm 3 provas combinadas (31-33) entre os estilos e "Outra prova": rowToArray preenche-as em branco
+  function rowCells(row) { // 37 células A..AK
+    const arr = [row.d1, row.d2, row.comp, row.pool, row.tipo, row.epoca, row.clube, row.escalao];
+    EXCEL_EVENTS.forEach(k => arr.push(row.cells[k] || ''));
+    for (let i = 0; i < 6; i++) arr.push('');      // 3 provas combinadas + 3 "Outra prova"
+    arr.push(row.notes);
+    return arr;
+  }
+  const dmy = d => d ? d.split('-').reverse().join('/') : '';
+
+  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf };
+})();
+if (typeof module !== 'undefined') module.exports = Core;

@@ -1,0 +1,417 @@
+'use strict';
+// ===== Bancada Natação FCP – interface =====
+const AND = window.Android || null; // ponte nativa (casca Android), se existir
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const { fmt, fmtSec, dmy } = Core;
+
+// ---------- Armazenamento (IndexedDB, com reserva em localStorage) ----------
+const IDB = {
+  db: null,
+  open() { return new Promise((res, rej) => { try { const q = indexedDB.open('bancada', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => { this.db = q.result; res(); }; q.onerror = () => rej(q.error); } catch (e) { rej(e); } }); },
+  get(k) { return new Promise((res, rej) => { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  set(k, v) { return new Promise((res, rej) => { const t = this.db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+};
+let S = Core.newState(), saveT = null;
+async function loadState() {
+  try { await IDB.open(); const s = await IDB.get('state'); if (s) S = s; }
+  catch (e) { try { const s = JSON.parse(localStorage.getItem('bancada_state')); if (s) S = s; } catch (_) {} }
+  S = Object.assign(Core.newState(), S);
+}
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    try { await IDB.set('state', S); } catch (e) { try { localStorage.setItem('bancada_state', JSON.stringify(S)); } catch (_) { toast('Não foi possível guardar os dados.'); } }
+  }, 250);
+}
+
+// ---------- Utilitários ----------
+let view = 'home', sub = {}, showAll = false;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 3000); }
+const busy = (on, t) => { $('#busy').classList.toggle('on', on); if (t) $('#busytxt').textContent = t; };
+const nm = l => { const a = S.athletes[l]; return a ? (a.disp || a.name) : l; };
+const first = l => nm(l).split(' ')[0];
+const yob = l => { const a = S.athletes[l]; return a && a.birth ? a.birth.slice(0, 4) : ''; };
+const isFol = l => S.follow.includes(l);
+const poolName = c => c === 'L' ? 'longa' : 'curta';
+const stroke = k => k.split(' ')[1] || '';
+function go(v, s) { view = v; sub = s || {}; render(); window.scrollTo(0, 0); }
+function pruneMeets() { Object.keys(S.meets).forEach(id => { if (!S.programs[id] && !S.results.some(r => r.m === id)) delete S.meets[id]; }); }
+function toggleFollow(l) { const i = S.follow.indexOf(l); i >= 0 ? S.follow.splice(i, 1) : S.follow.push(l); save(); render(); }
+const COLORS = ['#1d5fd6', '#e11d48', '#16a34a', '#f59e0b'];
+
+// ---------- Gráfico (mais alto = mais rápido) ----------
+function lineChart(series, mark) {
+  const all = series.flatMap(s => s.pts.map(p => p.t)).concat(mark ? [mark] : []);
+  if (all.length < 2) return '<p class="muted">O gráfico aparece a partir de 2 tempos.</p>';
+  const W = 330, H = 150, P = 30, mn = Math.min(...all), mx = Math.max(...all), rg = Math.max(mx - mn, 1);
+  const ds = [...new Set(series.flatMap(s => s.pts.map(p => p.d)))].sort();
+  const X = d => ds.length < 2 ? W / 2 : P + ds.indexOf(d) * (W - 2 * P) / (ds.length - 1);
+  const Y = v => 14 + (v - mn) * (H - 34) / rg;
+  let g = `<line x1="${P}" x2="${W - 8}" y1="${Y(mn)}" y2="${Y(mn)}" stroke="#16a34a" stroke-dasharray="3 3"/><text x="2" y="${Y(mn) + 3}" font-size="9" fill="#16a34a">${fmt(mn)}</text><text x="2" y="${H - 6}" font-size="9" fill="#888">${fmt(mx)}</text>`;
+  series.forEach((s, i) => {
+    const c = s.color || COLORS[i % 4];
+    g += `<path d="${s.pts.map((p, j) => (j ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.t).toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2.2"/>` + s.pts.map(p => `<circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.t).toFixed(1)}" r="3.4" fill="${p.t === mn ? '#16a34a' : c}"/>`).join('');
+  });
+  if (mark) g += `<line x1="${P}" x2="${W - 8}" y1="${Y(mark)}" y2="${Y(mark)}" stroke="#f59e0b" stroke-dasharray="2 3"/>`;
+  const dl = ds.length > 1 ? `<text x="${P}" y="${H - 6}" font-size="9" fill="#888" dx="30">${dmy(ds[0])}</text><text x="${W - 8}" y="${H - 6}" font-size="9" fill="#888" text-anchor="end">${dmy(ds[ds.length - 1])}</text>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Evolução dos tempos">${g}${dl}</svg>` +
+    (series.length > 1 ? `<div class="leg">${series.map((s, i) => `<span><i style="background:${s.color || COLORS[i % 4]}"></i>${esc(s.name)}</span>`).join('')}</div>` : '');
+}
+
+// ---------- Render ----------
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (view === 'prova' || view === 'prog' ? 'home' : view === 'athp' ? 'ath' : view)));
+  const R = { home: vHome, prog: vProg, prova: vProva, ath: vAthletes, athp: vAthPage, cmp: vCompare, cert: vCert, data: vData };
+  $('#main').innerHTML = (R[view] || vHome)();
+  tick();
+}
+
+// ---------- Início: contagem decrescente ----------
+const prog = () => S.programs[S.current];
+function entryName(e) { return S.athletes[e.lic] ? nm(e.lic) : Core.titleCase(e.name); }
+const manualOf = (e) => S.results.find(r => r.l === e.lic && r.d === e.date && r.k === e.key && r.m === S.current && r.src === 'manual');
+const resultOf = (e) => S.results.find(r => r.l === e.lic && r.d === e.date && r.k === e.key && r.m === S.current);
+function entries(all) { const p = prog(); return p ? p.entries.filter(e => all ? Core.isFCP(e.club) : isFol(e.lic)).sort((a, b) => a.time.localeCompare(b.time) || a.lane - b.lane) : []; }
+function rowHtml(e, now) {
+  const t = new Date(e.time).getTime(), has = resultOf(e), past = t < now;
+  return `<button class="row ${has ? 'done' : past ? 'past' : ''}" onclick="go('prova',{ev:${e.ev},lic:'${e.lic}'})">
+   <div class="rt"><b>${e.time.slice(11, 16)}</b><span class="cd" data-t="${t}" data-done="${has ? 1 : ''}">${has ? '✓' : Core.countdown(t - now)}</span></div>
+   <div class="rb"><b>${esc(entryName(e))}</b><br><span>${esc(e.key)} · prova ${e.ev} · série ${e.heat}/${e.heats} · pista ${e.lane}${e.seed ? ' · insc. ' + fmt(e.seed) : ''}</span></div>
+   ${has ? `<div class="rr">${fmt(has.t)}</div>` : ''}</button>`;
+}
+function vHome() {
+  const p = prog();
+  if (!p) return `<div class="card"><h2>Bem-vindo 👋</h2>
+   <p>Para começares, carrega o <b>PDF do programa</b> da competição (o ficheiro com as séries e as pistas).</p>
+   <button class="big" onclick="$('#f-prog').click()">📄 Carregar programa (PDF)</button>
+   <p class="muted">Também podes consultar o histórico e comparar atletas em «Atletas» e «Comparar». Em «Dados» carregas o histórico e os resultados de torneios anteriores.</p></div>`;
+  const now = Date.now(), L = entries(showAll), nx = L.find(e => new Date(e.time).getTime() + 60000 > now && !resultOf(e));
+  let h = `<div class="meet"><b>${esc(p.name)}</b><br><span>${esc(p.place)} · piscina ${p.pool === 'L' ? 'longa (50 m)' : 'curta (25 m)'}</span></div>`;
+  if (nx) {
+    const t = new Date(nx.time).getTime();
+    h += `<button class="hero" onclick="go('prova',{ev:${nx.ev},lic:'${nx.lic}'})"><small>PRÓXIMA PROVA</small>
+      <div class="big2 cd" data-t="${t}">${Core.countdown(t - now)}</div>
+      <div><b>${esc(entryName(nx))}</b> vai nadar <b>${esc(nx.key)}</b></div>
+      <div class="muted2">série ${nx.heat}/${nx.heats} · pista ${nx.lane} · às ${nx.time.slice(11, 16)}</div>
+      <div class="muted2">Ir para a câmara de chamada às <b>${new Date(t - S.callMin * 60000).toTimeString().slice(0, 5)}</b></div></button>`;
+  } else h += `<div class="card"><p>Sem mais provas pendentes para os atletas seguidos${L.length ? ' — vê abaixo os tempos por lançar.' : '.'}</p></div>`;
+  h += `<div class="chips"><button class="${!showAll ? 'on' : ''}" onclick="showAll=false;render()">Os meus atletas</button><button class="${showAll ? 'on' : ''}" onclick="showAll=true;render()">Todo o FC Porto</button><button onclick="go('prog')">Programa completo</button></div>`;
+  return h + (L.length ? L.map(e => rowHtml(e, now)).join('') : '<p class="muted">Nenhum atleta seguido nesta competição. Escolhe «Todo o FC Porto» e abre a prova de um atleta para o seguir.</p>');
+}
+function vProg() {
+  const p = prog(); if (!p) return vHome();
+  const evs = {}; p.entries.forEach(e => { (evs[e.ev] = evs[e.ev] || { e, l: [] }).l.push(e); });
+  const now = Date.now();
+  return `<button class="back" onclick="go('home')">← Voltar</button>` + Object.values(evs).sort((a, b) => a.e.ev - b.e.ev).map(g => `<h3>Prova ${g.e.ev} · ${g.e.sex} ${esc(g.e.key)} <small>${esc(g.e.cat)}</small></h3>` + g.l.sort((a, b) => a.time.localeCompare(b.time)).map(e => rowHtml(e, now)).join('')).join('');
+}
+
+// ---------- Detalhe de uma prova (dia da competição) ----------
+const curE = () => { const p = prog(); return p && p.entries.find(e => e.ev === sub.ev && e.lic === sub.lic); };
+function vProva() {
+  const e = curE(); if (!e) return '<p>Prova não encontrada.</p>';
+  const pool = prog().pool, hist = Core.history(S, e.lic, e.key, pool).filter(r => !(r.m === S.current && r.d === e.date)), an = Core.analyse(hist), t = new Date(e.time).getTime(), done = resultOf(e);
+  const other = Core.analyse(Core.history(S, e.lic, e.key, pool === 'C' ? 'L' : 'C'));
+  let h = `<button class="back" onclick="go('home')">← Voltar</button>
+   <div class="card"><h2>${esc(entryName(e))}</h2><p><b>${esc(e.key)}</b> · ${e.sex} · prova ${e.ev}<br>Série ${e.heat}/${e.heats} · pista ${e.lane} · ${e.time.slice(11, 16)}<br><span class="cd big3" data-t="${t}" data-done="${done ? 1 : ''}">${done ? '✓ feito' : Core.countdown(t - Date.now())}</span></p>
+   <button class="sm" onclick="toggleFollow('${e.lic}')">${isFol(e.lic) ? '★ A seguir' : '☆ Seguir atleta'}</button>
+   <button class="sm" onclick="go('athp',{lic:'${e.lic}'})">Ver ficha</button>
+   <p class="muted">Tempo de inscrição: <b>${e.seed ? fmt(e.seed) : 'NT (sem tempo)'}</b></p></div>`;
+  h += `<div class="card"><h3>Resumo (piscina ${poolName(pool)})</h3>`;
+  if (an) {
+    h += `<div class="stats"><div><small>Melhor tempo</small><b>${fmt(an.best)}</b><i>${dmy(an.bestAt.d)}</i></div><div><small>Último</small><b>${fmt(an.last.t)}</b><i>${dmy(an.last.d)}</i></div><div><small>Média</small><b>${fmt(an.avg)}</b><i>${an.n} provas</i></div></div>`;
+    if (e.seed) h += `<p>Inscrição vs melhor: ${e.seed <= an.best ? 'inscrito abaixo do melhor tempo' : 'inscrição ' + fmtSec(e.seed - an.best) + ' acima do melhor'}.</p>`;
+    h += `<p>Desde o 1.º registo (${dmy(an.first.d)}): ${an.sinceFirst > 0 ? '<b class="ok">melhorou ' + fmtSec(an.sinceFirst) + '</b>' : an.sinceFirst < 0 ? 'mais lento ' + fmtSec(an.sinceFirst) : 'igual'}.${an.trend != null ? ' Últimos 3 vs 3 anteriores: ' + (an.trend > 0 ? '<b class="ok">▲ ' + fmtSec(an.trend) + ' mais rápido</b>' : an.trend < 0 ? '▼ ' + fmtSec(an.trend) + ' mais lento' : 'estável') + '.' : ''}</p>`;
+    h += lineChart([{ name: nm(e.lic), pts: hist.slice(-8).map(r => ({ d: r.d, t: r.t })) }], done && done.t);
+    h += histTable(hist.slice(-6));
+  } else {
+    h += '<p class="muted">Sem tempos registados nesta prova/piscina. O tempo de hoje fica como referência.</p>';
+    const rel = {}; Core.bests(S, e.lic) && Object.entries(Core.bests(S, e.lic)).forEach(([k, o]) => { if (k !== e.key && stroke(k) === stroke(e.key) && o[pool]) rel[k] = o[pool].t; });
+    const ks = Object.keys(rel); if (ks.length) h += '<p><b>Provas parecidas (melhores):</b> ' + ks.map(k => esc(k) + ' ' + fmt(rel[k])).join(' · ') + '</p>';
+  }
+  if (other) h += `<p class="muted">Piscina ${poolName(pool === 'C' ? 'L' : 'C')}: melhor ${fmt(other.best)} (${dmy(other.bestAt.d)}).</p>`;
+  h += `</div><div class="card"><h3>Tempo feito</h3><div class="inp"><input id="tin" inputmode="decimal" placeholder="ex.: 1:45.84 ou 28,31" value="${done ? fmt(done.t) : ''}" autocomplete="off"><button class="big" onclick="saveTime()">Guardar</button></div>`;
+  if (done) {
+    h += `<pre id="msg">${esc(msgText(e))}</pre><div class="btns"><button class="big wa" onclick="shareWA()">WhatsApp</button><button class="big" onclick="shareN()">Partilhar…</button><button class="sm" onclick="copyMsg()">Copiar</button><button class="sm" onclick="openExport('${e.lic}','${S.current}')">📋 Linha para o Excel</button><button class="sm danger" onclick="delTime()">Apagar</button></div>`;
+  }
+  return h + '</div>';
+}
+function histTable(list) {
+  const L = list.slice().reverse();
+  return `<div class="tw"><table>${L.map((x, i) => { const p = L[i + 1], d = p ? x.t - p.t : null; const mt = S.meets[x.m]; return `<tr><td>${dmy(x.d)}</td><td class="c">${fmt(x.t)}</td><td class="${d == null ? '' : d < 0 ? 'ok' : d > 0 ? 'bad' : ''}">${d == null ? '' : (d < 0 ? '▲ ' : d > 0 ? '▼ ' : '= ') + fmtSec(d)}</td><td class="s">${esc(mt ? mt.name : '')}</td></tr>`; }).join('')}</table></div>`;
+}
+function ensureAthlete(e) {
+  if (!S.athletes[e.lic]) S.athletes[e.lic] = { lic: e.lic, name: Core.titleCase(e.name), club: e.club, sex: e.sex === 'Femin.' ? 'F' : 'M' };
+}
+function meetIdOfProgram(p) { return Core.slug(p.name + ' ' + (p.d1 || '')); }
+function saveTime() {
+  const e = curE(), v = Core.parseTime($('#tin').value);
+  if (!v) return toast('Tempo inválido. Exemplos: 28.31 · 28,31 · 1:45.84');
+  const p = prog(); ensureAthlete(e);
+  S.meets[S.current] = Object.assign(S.meets[S.current] || {}, { name: p.name, city: p.city, place: p.place, d1: p.d1, d2: p.d2, course: p.pool });
+  S.results = S.results.filter(r => !(r.l === e.lic && r.d === e.date && r.k === e.key && r.c === p.pool));
+  S.results.push({ l: e.lic, d: e.date, k: e.key, c: p.pool, t: v, m: S.current, src: 'manual', cat: e.cat || null });
+  save(); render(); toast('Guardado ✓');
+}
+function delTime() { const e = curE(); S.results = S.results.filter(r => !(r.l === e.lic && r.d === e.date && r.k === e.key && r.m === S.current)); save(); render(); }
+function msgText(e) { const r = resultOf(e); return Core.message(first(e.lic) === e.lic ? entryName(e).split(' ')[0] : first(e.lic), e.key, r.t, Core.history(S, e.lic, e.key, r.c).filter(x => !(x.m === S.current && x.d === e.date)), e.seed) + '\n\n' + prog().name; }
+function shareWA() { const e = curE(), t = msgText(e); if (AND) return AND.whatsapp(t); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }
+function shareN() { const t = msgText(curE()); if (AND) return AND.share(t); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t); }
+function copyMsg() { copyText(msgText(curE())); }
+function copyText(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copiado'), () => toast('Não foi possível copiar')); }
+
+// ---------- Atletas ----------
+function vAthletes() {
+  const q = Core.norm(sub.q || ''), f = sub.f || 'fol';
+  const arr = Object.values(S.athletes).map(a => ({ a, n: S.results.filter(r => r.l === a.lic).length }));
+  let L = arr.filter(x => f === 'all' || (f === 'fcp' && Core.isFCP(x.a.club)) || (f === 'fol' && isFol(x.a.lic)));
+  if (q) L = arr.filter(x => Core.norm(x.a.name + ' ' + (x.a.disp || '') + ' ' + x.a.lic).includes(q));
+  L.sort((x, y) => (isFol(y.a.lic) - isFol(x.a.lic)) || nm(x.a.lic).localeCompare(nm(y.a.lic)));
+  return `<div class="card"><h2>Atletas</h2><input id="q" placeholder="Procurar nome ou licença…" value="${esc(sub.q || '')}" oninput="sub.q=this.value;renderList()" autocomplete="off">
+   <div class="chips"><button class="${f === 'fol' ? 'on' : ''}" onclick="sub.f='fol';render()">Seguidos</button><button class="${f === 'fcp' ? 'on' : ''}" onclick="sub.f='fcp';render()">FC Porto</button><button class="${f === 'all' ? 'on' : ''}" onclick="sub.f='all';render()">Todos</button></div></div>
+   <div id="alist">${athList(L)}</div>`;
+}
+function athList(L) {
+  if (!L.length) return '<p class="muted">Sem atletas. Carrega o histórico ou os resultados de um torneio em «Dados».</p>';
+  return L.slice(0, 120).map(x => `<button class="ai" onclick="go('athp',{lic:'${x.a.lic}'})"><span><b>${isFol(x.a.lic) ? '★ ' : ''}${esc(nm(x.a.lic))}</b><br><small>${esc(x.a.club || '')}${yob(x.a.lic) ? ' · ' + yob(x.a.lic) : ''}</small></span><small>${x.n} tempos</small></button>`).join('') + (L.length > 120 ? `<p class="muted c">A mostrar 120 de ${L.length}. Usa a pesquisa.</p>` : '');
+}
+function renderList() { // atualiza só a lista (mantém o foco na caixa de pesquisa)
+  const q = Core.norm(sub.q || ''), arr = Object.values(S.athletes).map(a => ({ a, n: S.results.filter(r => r.l === a.lic).length }));
+  const L = (q ? arr.filter(x => Core.norm(x.a.name + ' ' + (x.a.disp || '') + ' ' + x.a.lic).includes(q)) : arr.filter(x => (sub.f || 'fol') === 'all' || ((sub.f || 'fol') === 'fcp' && Core.isFCP(x.a.club)) || ((sub.f || 'fol') === 'fol' && isFol(x.a.lic)))).sort((x, y) => (isFol(y.a.lic) - isFol(x.a.lic)) || nm(x.a.lic).localeCompare(nm(y.a.lic)));
+  $('#alist').innerHTML = athList(L);
+}
+function vAthPage() {
+  const l = sub.lic, a = S.athletes[l]; if (!a) return '<p>Atleta não encontrado.</p>';
+  const tab = sub.tab || 'best', B = Core.bests(S, l), n = S.results.filter(r => r.l === l).length;
+  let h = `<button class="back" onclick="go('ath')">← Atletas</button><div class="card"><h2>${esc(nm(l))}</h2><p class="muted">${esc(a.club || '')}${a.birth ? ' · nasc. ' + a.birth.slice(0, 4) : ''} · lic. ${esc(l)} · ${n} tempos</p>
+   <div class="btns"><button class="sm" onclick="toggleFollow('${l}')">${isFol(l) ? '★ A seguir' : '☆ Seguir'}</button><button class="sm" onclick="addCmp('${l}')">⚖️ Comparar</button></div></div>
+   <div class="tabs"><button class="${tab === 'best' ? 'on' : ''}" onclick="sub.tab='best';render()">Melhores</button><button class="${tab === 'hist' ? 'on' : ''}" onclick="sub.tab='hist';render()">Histórico</button><button class="${tab === 'meets' ? 'on' : ''}" onclick="sub.tab='meets';render()">Competições</button></div>`;
+  if (tab === 'best') {
+    const ks = Object.keys(B).sort((x, y) => Core.evOrder(x) - Core.evOrder(y));
+    h += ks.length ? `<div class="card tw"><table><tr><th>Prova</th><th>Piscina curta</th><th>Piscina longa</th></tr>${ks.map(k => `<tr onclick="go('athp',{lic:'${l}',tab:'hist',key:'${k}',c:'${B[k].C ? 'C' : 'L'}'})"><td><b>${esc(k)}</b></td>${['C', 'L'].map(c => B[k][c] ? `<td><b>${fmt(B[k][c].t)}</b><br><span class="muted">${dmy(B[k][c].d)}</span></td>` : '<td class="muted">—</td>').join('')}</tr>`).join('')}</table><p class="muted">Toca numa prova para ver todos os tempos.</p></div>` : '<p class="muted">Ainda sem tempos. Carrega o histórico ou resultados em «Dados».</p>';
+  } else if (tab === 'hist') {
+    const ks = Object.keys(B).sort((x, y) => Core.evOrder(x) - Core.evOrder(y)); if (!ks.length) return h + '<p class="muted">Ainda sem tempos.</p>';
+    const key = sub.key && B[sub.key] ? sub.key : ks[0], c = sub.c && B[key][sub.c] ? sub.c : (B[key].C ? 'C' : 'L');
+    const hist = Core.history(S, l, key, c), an = Core.analyse(hist);
+    h += `<div class="card"><div class="inp"><select onchange="sub.key=this.value;sub.c=null;render()">${ks.map(k => `<option ${k === key ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select><select onchange="sub.c=this.value;render()"><option value="C" ${c === 'C' ? 'selected' : ''}>Curta</option><option value="L" ${c === 'L' ? 'selected' : ''}>Longa</option></select></div>`;
+    h += an ? `<div class="stats"><div><small>Melhor</small><b>${fmt(an.best)}</b><i>${dmy(an.bestAt.d)}</i></div><div><small>Último</small><b>${fmt(an.last.t)}</b><i>${dmy(an.last.d)}</i></div><div><small>Média</small><b>${fmt(an.avg)}</b><i>${an.n} provas</i></div></div>` + lineChart([{ name: nm(l), pts: hist.map(r => ({ d: r.d, t: r.t })) }]) + histTable(hist) : '<p class="muted">Sem tempos nesta prova/piscina.</p>';
+    h += '</div>';
+  } else {
+    const ms = {}; S.results.filter(r => r.l === l).forEach(r => { (ms[r.m] = ms[r.m] || []).push(r); });
+    const ids = Object.keys(ms).sort((x, y) => ((S.meets[y] || {}).d1 || '').localeCompare((S.meets[x] || {}).d1 || ''));
+    h += ids.length ? ids.map(id => { const m = S.meets[id] || {}; return `<div class="card"><b>${esc(m.name || id)}</b><br><span class="muted">${dmy(m.d1)}${m.d2 && m.d2 !== m.d1 ? ' – ' + dmy(m.d2) : ''} · ${esc(m.city || '')} · ${ms[id].length} tempos</span><br>` + ms[id].sort((x, y) => Core.evOrder(x.k) - Core.evOrder(y.k)).map(r => `${esc(r.k)} <b>${fmt(r.t)}</b>`).join(' · ') + `<br><button class="sm" onclick="openExport('${l}','${id}')">📋 Linha para o Excel</button></div>`; }).join('') : '<p class="muted">Sem competições.</p>';
+  }
+  return h;
+}
+
+// ---------- Comparar ----------
+function addCmp(l) { sub = sub.cmp ? sub : {}; S.cmp = S.cmp || []; if (!S.cmp.includes(l) && S.cmp.length < 4) S.cmp.push(l); else if (S.cmp.length >= 4) toast('No máximo 4 atletas.'); save(); go('cmp'); }
+function rmCmp(l) { S.cmp = (S.cmp || []).filter(x => x !== l); save(); render(); }
+function vCompare() {
+  const C = S.cmp || [], q = Core.norm(sub.q || '');
+  let h = `<div class="card"><h2>Comparar atletas</h2><div>${C.map(l => `<span class="pill">${esc(nm(l))}<button onclick="rmCmp('${l}')">×</button></span>`).join('') || '<span class="muted">Escolhe 2 a 4 atletas.</span>'}</div>`;
+  if (C.length < 4) {
+    h += `<input id="q" placeholder="Adicionar atleta (nome)…" value="${esc(sub.q || '')}" oninput="sub.q=this.value;renderCmpList()" autocomplete="off"><div id="clist">${cmpList(q)}</div>`;
+  }
+  h += '</div>';
+  if (C.length < 2) return h + '<p class="muted">Dica: os teus atletas seguidos aparecem logo na lista. Para comparar com amigos de outros clubes, carrega os resultados do torneio em «Dados».</p>';
+  const keys = [...new Set(C.flatMap(l => Object.keys(Core.bests(S, l))))].sort((x, y) => Core.evOrder(x) - Core.evOrder(y));
+  const key = sub.key && keys.includes(sub.key) ? sub.key : (keys.find(k => C.every(l => Core.bests(S, l)[k])) || keys[0]), c = sub.c || 'C';
+  h += `<div class="card"><div class="inp"><select onchange="sub.key=this.value;render()">${keys.map(k => `<option ${k === key ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select><select onchange="sub.c=this.value;render()"><option value="C" ${c === 'C' ? 'selected' : ''}>Curta</option><option value="L" ${c === 'L' ? 'selected' : ''}>Longa</option></select></div>`;
+  const ser = C.map((l, i) => ({ name: nm(l), color: COLORS[i], l, hist: Core.history(S, l, key, c) }));
+  const bestAll = Math.min(...ser.map(s => s.hist.length ? Math.min(...s.hist.map(r => r.t)) : Infinity));
+  h += `<div class="tw"><table><tr><th>Atleta</th><th>Melhor</th><th>Último</th><th>Nº</th><th>vs melhor</th></tr>${ser.map(s => { const an = Core.analyse(s.hist); return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${s.color}"></i> <b>${esc(first(s.l))}</b> <span class="muted">${yob(s.l)}</span></td>${an ? `<td class="c ${an.best === bestAll ? 'win' : ''}">${fmt(an.best)}</td><td>${fmt(an.last.t)}</td><td>${an.n}</td><td>${an.best === bestAll ? '—' : '+' + fmtSec(an.best - bestAll)}</td>` : '<td colspan="4" class="muted">sem tempos</td>'}</tr>`; }).join('')}</table></div>`;
+  h += lineChart(ser.filter(s => s.hist.length).map(s => ({ name: s.name, color: s.color, pts: s.hist.map(r => ({ d: r.d, t: r.t })) }))) + '</div>';
+  // matriz de melhores tempos
+  const ks = keys.filter(k => C.some(l => Core.bests(S, l)[k] && Core.bests(S, l)[k][c]));
+  h += `<div class="card tw"><h3>Todos os melhores tempos (piscina ${poolName(c)})</h3><table><tr><th>Prova</th>${C.map(l => `<th>${esc(first(l))}</th>`).join('')}</tr>${ks.map(k => { const ts = C.map(l => { const b = Core.bests(S, l)[k]; return b && b[c] ? b[c].t : null; }); const m = Math.min(...ts.filter(Boolean)); return `<tr><td><b>${esc(k)}</b></td>${ts.map(t => `<td class="${t === m && ts.filter(Boolean).length > 1 ? 'win' : ''}">${t ? fmt(t) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`; }).join('')}</table></div>`;
+  return h;
+}
+function cmpList(q) {
+  const C = S.cmp || [];
+  const L = Object.values(S.athletes).filter(a => !C.includes(a.lic) && (q ? Core.norm(a.name + ' ' + (a.disp || '')).includes(q) : isFol(a.lic))).sort((x, y) => nm(x.lic).localeCompare(nm(y.lic))).slice(0, 12);
+  return L.map(a => `<button class="ai" onclick="addCmp('${a.lic}')"><span><b>${esc(nm(a.lic))}</b><br><small>${esc(a.club || '')} ${yob(a.lic)}</small></span><small>＋</small></button>`).join('') || '<p class="muted">Escreve um nome para procurar.</p>';
+}
+function renderCmpList() { $('#clist').innerHTML = cmpList(Core.norm(sub.q || '')); }
+
+// ---------- Certificado ----------
+function vCert() {
+  const ids = Object.keys(S.meets).filter(id => S.results.some(r => r.m === id && isFol(r.l))).sort((a, b) => (S.meets[b].d1 || '').localeCompare(S.meets[a].d1 || ''));
+  if (!ids.length) return '<div class="card"><h2>Certificado</h2><p>Ainda não há tempos de atletas seguidos. Lança os tempos na competição (ou carrega os resultados) e volta aqui.</p></div>';
+  const mid = sub.m && ids.includes(sub.m) ? sub.m : (ids.includes(S.current) ? S.current : ids[0]);
+  const ppl = [...new Set(S.results.filter(r => r.m === mid && isFol(r.l)).map(r => r.l))];
+  const lic = sub.lic && ppl.includes(sub.lic) ? sub.lic : ppl[0];
+  return `<div class="card"><h2>Certificado</h2>
+   <label>Competição<select onchange="sub.m=this.value;sub.lic=null;render()">${ids.map(i => `<option value="${esc(i)}" ${i === mid ? 'selected' : ''}>${esc(S.meets[i].name)} (${dmy(S.meets[i].d1)})</option>`).join('')}</select></label>
+   <label>Atleta<select onchange="sub.lic=this.value;render()">${ppl.map(l => `<option value="${l}" ${l === lic ? 'selected' : ''}>${esc(nm(l))}</option>`).join('')}</select></label>
+   <button class="big" onclick="printCert()">🖨️ Guardar PDF / Imprimir (A4)</button><p class="muted">No ecrã de impressão escolhe «Guardar como PDF».</p></div>${certHTML(lic, mid)}`;
+}
+function printCert() { if (AND) AND.print(); else window.print(); }
+function certHTML(lic, mid) {
+  const m = S.meets[mid], mine = S.results.filter(r => r.l === lic && r.m === mid).sort((a, b) => a.d.localeCompare(b.d) || Core.evOrder(a.k) - Core.evOrder(b.k));
+  let pbs = 0, best = null, faster = 0, novos = 0;
+  const rows = mine.map(r => {
+    const prev = S.results.filter(x => x.l === lic && x.k === r.k && x.c === r.c && x.d < r.d).map(x => x.t); let tag = '', diff = '';
+    if (prev.length) { const b = Math.min(...prev); if (r.t < b) { pbs++; tag = '🏅 Recorde pessoal'; diff = '−' + fmtSec(b - r.t); if (!best || b - r.t > best.d) best = { d: b - r.t, k: r.k }; } else if (r.t === b) tag = 'Igualou o melhor'; else diff = '+' + fmtSec(r.t - b) + ' do melhor'; }
+    else { tag = '⭐ Nova referência'; novos++; }
+    return `<tr><td>${esc(r.k)}</td><td class="c">${fmt(r.t)}</td><td>${tag}</td><td>${diff}</td></tr>`;
+  }).join('');
+  const f = first(lic);
+  const txt = (pbs === 0 && novos === mine.length) ? `${f}, estreaste-te ${mine.length === 1 ? 'numa prova' : 'em ' + mine.length + ' provas'} com os tempos de hoje a servirem de referência. É a partir daqui que se medem as grandes evoluções — e ninguém começa a melhorar sem dar o primeiro passo. Parabéns pela coragem!`
+    : pbs >= 1 ? `${f}, nesta competição superaste-te em ${pbs === 1 ? 'uma prova' : pbs + ' provas'}${best ? ` — a maior melhoria foi nos ${best.k}, com ${fmtSec(best.d)} a menos` : ''}. Isto é fruto de treino, dedicação e coragem para voltar a entrar na água. Estamos muito orgulhosos de ti!`
+      : `${f}, nadaste ${mine.length === 1 ? 'uma prova' : mine.length + ' provas'} com garra, a representar o FC Porto. Nem todos os dias são de recordes, mas cada prova ensina-nos algo e aproxima-nos do próximo grande tempo. Continua assim!`;
+  return `<div id="cert"><div class="ct"><div class="cl">FUTEBOL CLUBE DO PORTO · NATAÇÃO</div><h1>Certificado de Participação</h1><p class="cs">atribuído a</p><h2>${esc(nm(lic))}</h2>
+   <p>pela participação na competição<br><b>${esc(m.name)}</b><br>${esc(m.place || m.city || '')}</p>
+   <table><tr><th>Prova</th><th>Tempo</th><th>Análise</th><th></th></tr>${rows}</table>
+   <div class="stat"><div><b>${mine.length}</b><span>provas nadadas</span></div><div><b>${pbs}</b><span>recordes pessoais</span></div><div><b>${novos}</b><span>novas referências</span></div></div>
+   <p class="mot">${esc(txt)}</p><div class="sg"><span>A família</span></div></div></div>`;
+}
+
+// ---------- Dados ----------
+function vData() {
+  const ms = Object.entries(S.meets).sort((a, b) => (b[1].d1 || '').localeCompare(a[1].d1 || ''));
+  const p = prog();
+  return `<div class="card"><h2>Carregar dados</h2>
+   <button class="big" onclick="$('#f-prog').click()">📄 Programa da competição (PDF)</button>
+   <button class="big" onclick="$('#f-res').click()">📊 Resultados (LXF, LEF ou PDF)</button>
+   <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (JSON)</button>
+   <p class="muted">Programa: para o dia da prova. Resultados: ficheiro LXF (o mais completo) ou PDF de resultados; traz todos os nadadores. Podes escolher vários ficheiros de uma vez.</p></div>
+   ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
+   <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
+   <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro.</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo</button></div>
+   <div class="card"><h3>Em memória</h3><p class="muted">${Object.keys(S.athletes).length} atletas · ${S.results.length} tempos · ${ms.length} competições</p>
+   ${ms.slice(0, 15).map(([id, m]) => `<div>${esc(m.name)} <span class="muted">· ${dmy(m.d1)} · ${S.results.filter(r => r.m === id).length} tempos</span></div>`).join('')}
+   <button class="sm danger" id="wipe" onclick="wipe()">Apagar todos os dados</button></div>`;
+}
+let wipeArmed = false;
+function wipe() { const b = $('#wipe'); if (!wipeArmed) { wipeArmed = true; b.textContent = 'Toca outra vez para confirmar'; setTimeout(() => { wipeArmed = false; if ($('#wipe')) $('#wipe').textContent = 'Apagar todos os dados'; }, 4000); return; } S = Core.newState(); save(); wipeArmed = false; toast('Dados apagados'); go('home'); }
+function exportJ() { const t = JSON.stringify(S); if (AND) return AND.shareFile('bancada_backup.json', t); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = 'bancada_backup.json'; a.click(); }
+
+// ---------- Importação ----------
+let pdfjsP;
+function loadPdfjs() {
+  if (window.pdfjsLib) return Promise.resolve();
+  return pdfjsP || (pdfjsP = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'lib/pdf.min.js';
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.js', location.href).href; res(); };
+    s.onerror = () => { pdfjsP = null; rej(new Error('Não consegui carregar o leitor de PDF.')); };
+    document.head.appendChild(s);
+  }));
+}
+async function pdfLines(file) {
+  await loadPdfjs();
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, lines = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    const its = tc.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }));
+    its.sort((a, b) => b.y - a.y || a.x - b.x);
+    let row = null; const rows = [];
+    for (const it of its) { if (row && Math.abs(it.y - row.y) <= 2.5) row.items.push(it); else { row = { y: it.y, items: [it] }; rows.push(row); } }
+    for (const r of rows) { r.items.sort((a, b) => a.x - b.x); let s = '', end = null; for (const it of r.items) { s += (end !== null && it.x - end > 1 ? ' ' : '') + it.s; end = it.x + it.w; } lines.push(s.replace(/\s+/g, ' ').trim()); }
+    lines.push('');
+    if (p % 10 === 0) { $('#busytxt').textContent = `A ler o PDF… página ${p} de ${pdf.numPages}`; await new Promise(r => setTimeout(r)); }
+  }
+  return lines;
+}
+// atletas com id provisório ("x-nome") ganham o número de licença real quando aparecem num ficheiro
+function resolveSynthetic(list) {
+  for (const a of Object.values(S.athletes)) {
+    if (!a.lic.startsWith('x-')) continue;
+    const hit = list.find(b => Core.isFCP(b.club) && S.athletes[b.lic] !== a && a.tok && a.tok.every(t => Core.norm(b.name).split(' ').includes(t)));
+    if (!hit) continue;
+    delete S.athletes[a.lic]; const old = a.lic; a.lic = hit.lic;
+    S.athletes[hit.lic] = Object.assign({}, S.athletes[hit.lic] || {}, a, { birth: hit.birth || a.birth, sex: hit.sex || a.sex });
+    S.results.forEach(r => { if (r.l === old) r.l = hit.lic; }); S.follow = S.follow.map(l => l === old ? hit.lic : l);
+  }
+}
+async function importProgram(file) {
+  busy(true, 'A ler o programa…');
+  try {
+    const r = Core.parseProgram(await pdfLines(file));
+    if (!r.entries.length) throw new Error('Não encontrei séries neste PDF. É o PDF «Programa/Startlist»?');
+    const fcp = r.entries.filter(e => Core.isFCP(e.club)); resolveSynthetic(fcp.map(e => ({ lic: e.lic, name: e.name, club: e.club })));
+    const id = Core.slug(r.name + ' ' + (r.d1 || '')), old = S.programs[id];
+    S.programs[id] = { name: r.name, place: r.place, city: r.city, d1: r.d1, d2: r.d2, pool: old ? old.pool : 'C', entries: fcp, total: r.entries.length };
+    S.current = id; save(); busy(false); go('home');
+    toast(`${fcp.length} entradas do FC Porto (${fcp.filter(e => isFol(e.lic)).length} dos seguidos) ✓`);
+  } catch (e) { busy(false); toast(e.message || 'Erro a ler o PDF'); }
+}
+async function importResults(files) {
+  const out = [];
+  for (const f of files) {
+    busy(true, 'A ler ' + f.name + '…');
+    try {
+      let imp;
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') imp = Core.parseResultsPdf(await pdfLines(f)), imp.src = 'pdf';
+      else imp = await Core.readLenexFile(f, JSZip, DOMParser), imp.src = 'lxf';
+      if (!imp.results.length) throw new Error('Sem resultados em ' + f.name);
+      resolveSynthetic(imp.athletes);
+      const r = Core.mergeImport(S, imp, imp.src); out.push(`${r.addR} novos tempos (${imp.athletes.length} atletas)`);
+    } catch (e) { out.push(e.message); }
+  }
+  pruneMeets(); save(); busy(false); render(); toast(out.join(' · '));
+}
+async function importJson(file) {
+  try {
+    const j = JSON.parse(await file.text());
+    if (j.kind === 'historico' || (j.athletes && Array.isArray(j.athletes))) {
+      const ath = {}; (Array.isArray(j.athletes) ? j.athletes : Object.values(j.athletes)).forEach(a => ath[a.lic] = a);
+      const known = new Set(S.results.map(Core.resKeyOf)); let add = 0;
+      Object.values(ath).forEach(a => { S.athletes[a.lic] = Object.assign({}, S.athletes[a.lic] || {}, a); });
+      for (const r of j.results) { const k = Core.resKeyOf(r); if (!known.has(k)) { S.results.push(r); known.add(k); add++; } }
+      Object.assign(S.meets, j.meets || {});
+      (j.follow || []).forEach(l => { if (!S.follow.includes(l)) S.follow.push(l); });
+      if (j.programs) Object.assign(S.programs, j.programs); if (j.current && !S.current) S.current = j.current;
+      toast(`${add} tempos acrescentados ✓`);
+    } else throw new Error('formato');
+    pruneMeets(); save(); render();
+  } catch (e) { toast('Ficheiro inválido'); }
+}
+$('#f-prog').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importProgram(f); };
+$('#f-res').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importResults(f); };
+$('#f-json').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importJson(f); };
+
+// ---------- Exportar linha para o Excel ----------
+let EX = null;
+function openExport(lic, mid) {
+  const row = Core.excelRow(S, lic, mid); EX = { lic, mid, row };
+  const f = (id, label, v) => `<label>${label}<input id="ex-${id}" value="${esc(v)}"></label>`;
+  $('#modal').innerHTML = `<div class="card"><h2>Linha para o Excel</h2><p class="muted">${esc(nm(lic))} · folha «${esc(first(lic))}». Confirma os campos e copia: cola na primeira linha livre da folha (Ctrl+Shift+V para colar só valores).</p>
+   ${f('comp', 'Competição', row.comp)}<div class="inp">${f('d1', 'Data início (aaaa-mm-dd)', row.d1)}${f('d2', 'Data fim', row.d2)}</div>
+   <div class="inp">${f('pool', 'Piscina', row.pool)}${f('epoca', 'Época', row.epoca)}</div><div class="inp">${f('clube', 'Clube', row.clube)}${f('esc', 'Escalão', row.escalao)}</div>${f('notes', 'Notas', row.notes)}
+   <p><b>Provas:</b> ${Object.keys(row.cells).sort((a, b) => Core.evOrder(a) - Core.evOrder(b)).map(k => esc(k) + ' <b>' + row.cells[k] + '</b>').join(' · ') || '—'}</p>
+   ${row.ignored.length ? `<p class="bad">Atenção: ${esc(row.ignored.join(', '))} não existe(m) como coluna no Excel e não vão na linha.</p>` : ''}
+   <div class="btns"><button class="big" onclick="exCopy()">📋 Copiar linha</button><button class="big" onclick="exXlsx()">⬇ Ficheiro .xlsx</button><button class="sm" onclick="exClose()">Fechar</button></div></div>`;
+  $('#modal').classList.add('on');
+}
+function exClose() { $('#modal').classList.remove('on'); }
+function exRow() {
+  const r = Object.assign({}, EX.row, { comp: $('#ex-comp').value, d1: $('#ex-d1').value, d2: $('#ex-d2').value, pool: $('#ex-pool').value, epoca: $('#ex-epoca').value, clube: $('#ex-clube').value, escalao: $('#ex-esc').value, notes: $('#ex-notes').value });
+  return r;
+}
+function exCopy() { const r = exRow(), c = Core.rowCells(r); c[0] = dmy(r.d1); c[1] = dmy(r.d2); copyText(c.join('\t')); }
+async function exXlsx() {
+  const r = exRow(), cells = Core.rowCells(r), col = i => { let s = '', n = i; do { s = String.fromCharCode(65 + n % 26) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; };
+  const serial = d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+  const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const mk = (vals, rowNo) => `<row r="${rowNo}">` + vals.map((v, i) => { const ref = col(i) + rowNo; if (v === '' || v == null) return ''; if (rowNo === 2 && i < 2) return `<c r="${ref}" s="1"><v>${serial(v)}</v></c>`; return `<c r="${ref}" t="inlineStr"><is><t>${x(v)}</t></is></c>`; }).join('') + '</row>';
+  const sheetName = first(EX.lic).replace(/[\\/?*\[\]:]/g, '').slice(0, 31) || 'Folha';
+  const z = new JSZip();
+  z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+  z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${x(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`);
+  z.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  z.file('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>');
+  z.file('xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${mk(Core.EXCEL_HEADERS, 1)}${mk(cells, 2)}</sheetData></worksheet>`);
+  const blob = await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const name = `Linha_${sheetName}_${r.d1}.xlsx`;
+  if (AND && AND.shareFileB64) { const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); return AND.shareFileB64(name, b64, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); toast('Ficheiro gerado. Copia a linha 2 para o Excel da família.');
+}
+
+// ---------- Relógio e arranque ----------
+function tick() { const now = Date.now(); document.querySelectorAll('.cd[data-t]').forEach(el => { if (!el.dataset.done) el.textContent = Core.countdown(+el.dataset.t - now); }); }
+setInterval(tick, 1000);
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+try { if (!AND && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+loadState().then(render);
