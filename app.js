@@ -246,6 +246,15 @@ function vCert() {
    <label>Atleta<select onchange="sub.lic=this.value;render()">${ppl.map(l => `<option value="${l}" ${l === lic ? 'selected' : ''}>${esc(nm(l))}</option>`).join('')}</select></label>
    <button class="big" onclick="printCert()">🖨️ Guardar PDF / Imprimir (A4)</button><p class="muted">No ecrã de impressão escolhe «Guardar como PDF».</p></div>${certHTML(lic, mid)}`;
 }
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function dataExtenso(d1, d2) {
+  if (!d1) return '';
+  const a = d1.split('-').map(Number), b = (d2 || d1).split('-').map(Number);
+  if (d1 === (d2 || d1)) return `${a[2]} de ${MESES[a[1] - 1]} de ${a[0]}`;
+  if (a[0] === b[0] && a[1] === b[1]) return `${a[2]} e ${b[2]} de ${MESES[a[1] - 1]} de ${a[0]}`;
+  if (a[0] === b[0]) return `${a[2]} de ${MESES[a[1] - 1]} a ${b[2]} de ${MESES[b[1] - 1]} de ${a[0]}`;
+  return `${a[2]} de ${MESES[a[1] - 1]} de ${a[0]} a ${b[2]} de ${MESES[b[1] - 1]} de ${b[0]}`;
+}
 function printCert() { if (AND) AND.print(); else window.print(); }
 function certHTML(lic, mid) {
   const m = S.meets[mid], mine = S.results.filter(r => r.l === lic && r.m === mid).sort((a, b) => a.d.localeCompare(b.d) || Core.evOrder(a.k) - Core.evOrder(b.k));
@@ -261,7 +270,7 @@ function certHTML(lic, mid) {
     : pbs >= 1 ? `${f}, nesta competição superaste-te em ${pbs === 1 ? 'uma prova' : pbs + ' provas'}${best ? ` — a maior melhoria foi nos ${best.k}, com ${fmtSec(best.d)} a menos` : ''}. Isto é fruto de treino, dedicação e coragem para voltar a entrar na água. Estamos muito orgulhosos de ti!`
       : `${f}, nadaste ${mine.length === 1 ? 'uma prova' : mine.length + ' provas'} com garra, a representar o FC Porto. Nem todos os dias são de recordes, mas cada prova ensina-nos algo e aproxima-nos do próximo grande tempo. Continua assim!`;
   return `<div id="cert"><div class="ct"><div class="cl">FUTEBOL CLUBE DO PORTO · NATAÇÃO</div><h1>Certificado de Participação</h1><p class="cs">atribuído a</p><h2>${esc(nm(lic))}</h2>
-   <p>pela participação na competição<br><b>${esc(m.name)}</b><br>${esc(m.place || m.city || '')}</p>
+   <p>pela participação na competição<br><b>${esc(m.name)}</b><br>${esc(m.city || m.place || '')}<br><b>${esc(dataExtenso(m.d1 || (mine[0] && mine[0].d), m.d2 || m.d1 || (mine[mine.length - 1] && mine[mine.length - 1].d)))}</b></p>
    <table><tr><th>Prova</th><th>Tempo</th><th>Análise</th><th></th></tr>${rows}</table>
    <div class="stat"><div><b>${mine.length}</b><span>provas nadadas</span></div><div><b>${pbs}</b><span>recordes pessoais</span></div><div><b>${novos}</b><span>novas referências</span></div></div>
    <p class="mot">${esc(txt)}</p><div class="sg"><span>A família</span></div></div></div>`;
