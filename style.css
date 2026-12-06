@@ -24,6 +24,7 @@ button{font:inherit;cursor:pointer;border:0}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}th{font-size:12px;color:var(--mu)}td.c{font-weight:700}td.s{color:var(--mu);font-size:12px;white-space:normal}
 .tw{overflow-x:auto}.win{background:rgba(22,163,74,.15);font-weight:800}
 .chart{width:100%;height:auto;margin-top:8px}.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin-top:4px}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+textarea{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);margin:4px 0;line-height:1.4}
 .inp{display:flex;gap:8px;align-items:center}input,select{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);margin:4px 0}.inp input{font-size:24px;font-weight:700}
 label{display:block;margin-top:10px;font-size:14px;color:var(--mu)}
 pre{white-space:pre-wrap;font:inherit;background:var(--bg);padding:12px;border-radius:10px;margin:10px 0}

@@ -272,7 +272,37 @@ const Core = (() => {
     return arr;
   }
   const dmy = d => d ? d.split('-').reverse().join('/') : '';
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  const diaSemana = d => DIAS[new Date(Date.UTC(...d.split('-').map((n, i) => i === 1 ? n - 1 : +n))).getUTCDay()];
+  function dataExtenso(d1, d2) {
+    if (!d1) return '';
+    const a = d1.split('-').map(Number), b = (d2 || d1).split('-').map(Number);
+    if (d1 === (d2 || d1)) return `${a[2]} de ${MESES[a[1] - 1]} de ${a[0]}`;
+    if (a[0] === b[0] && a[1] === b[1]) return `${a[2]} e ${b[2]} de ${MESES[a[1] - 1]} de ${a[0]}`;
+    if (a[0] === b[0]) return `${a[2]} de ${MESES[a[1] - 1]} a ${b[2]} de ${MESES[b[1] - 1]} de ${a[0]}`;
+    return `${a[2]} de ${MESES[a[1] - 1]} de ${a[0]} a ${b[2]} de ${MESES[b[1] - 1]} de ${b[0]}`;
+  }
+  // Texto de convite para a família. o = {nome, fem, meet, place, addr, events:[{date:'aaaa-mm-dd', time:'HH:MM', key}]}
+  function invite(o) {
+    const ev = (o.events || []).slice().sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
+    const days = [...new Set(ev.map(e => e.date))], multi = days.length > 1;
+    const art = o.fem ? 'A' : 'O';
+    let t = `🏊 ${art} ${o.nome} vai competir!\n\n🏆 ${o.meet}\n`;
+    if (o.place) t += `📍 ${o.place}\n`;
+    if (o.addr) t += `🧭 ${o.addr}\n`;
+    t += `📅 ${days.length ? (multi ? days.map(d => `${diaSemana(d)}, ${dataExtenso(d)}`).join(' e ') : `${diaSemana(days[0])}, ${dataExtenso(days[0])}`) : dataExtenso(o.d1, o.d2)}\n`;
+    if (ev.length) {
+      t += '\n⏱️ Provas previstas:\n';
+      days.forEach(d => {
+        if (multi) t += `${diaSemana(d)}:\n`;
+        ev.filter(e => e.date === d).forEach(e => { t += `• ${e.key} — ${e.time}\n`; });
+      });
+    }
+    t += `\nVenham apoiá-${o.fem ? 'la' : 'lo'}! 💙\nCheguem mais cedo, porque por vezes os horários antecipam.\nConfirmem a presença, por favor.`;
+    return t;
+  }
 
-  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf };
+  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

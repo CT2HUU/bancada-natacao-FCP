@@ -96,7 +96,7 @@ function vHome() {
       <div class="muted2">série ${nx.heat}/${nx.heats} · pista ${nx.lane} · às ${nx.time.slice(11, 16)}</div>
       <div class="muted2">Ir para a câmara de chamada às <b>${new Date(t - S.callMin * 60000).toTimeString().slice(0, 5)}</b></div></button>`;
   } else h += `<div class="card"><p>Sem mais provas pendentes para os atletas seguidos${L.length ? ' — vê abaixo os tempos por lançar.' : '.'}</p></div>`;
-  h += `<div class="chips"><button class="${!showAll ? 'on' : ''}" onclick="showAll=false;render()">Os meus atletas</button><button class="${showAll ? 'on' : ''}" onclick="showAll=true;render()">Todo o FC Porto</button><button onclick="go('prog')">Programa completo</button></div>`;
+  h += `<div class="chips"><button class="${!showAll ? 'on' : ''}" onclick="showAll=false;render()">Os meus atletas</button><button class="${showAll ? 'on' : ''}" onclick="showAll=true;render()">Todo o FC Porto</button><button onclick="go('prog')">Programa completo</button><button onclick="openInvite()">✉️ Convite família</button></div>`;
   return h + (L.length ? L.map(e => rowHtml(e, now)).join('') : '<p class="muted">Nenhum atleta seguido nesta competição. Escolhe «Todo o FC Porto» e abre a prova de um atleta para o seguir.</p>');
 }
 function vProg() {
@@ -159,6 +159,34 @@ function shareWA() { const e = curE(), t = msgText(e); if (AND) return AND.whats
 function shareN() { const t = msgText(curE()); if (AND) return AND.share(t); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t); }
 function copyMsg() { copyText(msgText(curE())); }
 function copyText(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Copiado'), () => toast('Não foi possível copiar')); }
+
+// ---------- Convite para a família ----------
+let INV = {};
+const invKey = () => Core.slug(prog().city || prog().name);
+function invAthletes() {
+  const p = prog(), seen = {}; p.entries.forEach(e => { seen[e.lic] = e; });
+  return Object.values(seen).sort((x, y) => (isFol(y.lic) - isFol(x.lic)) || entryName(x).localeCompare(entryName(y)));
+}
+function openInvite() {
+  const p = prog(); if (!p) return toast('Carrega primeiro o programa da competição.');
+  const L = invAthletes(); if (!L.length) return toast('Não há atletas do FC Porto neste programa.');
+  INV = { lic: (L.find(e => isFol(e.lic)) || L[0]).lic };
+  $('#modal').innerHTML = `<div class="card"><h2>Convite para a família</h2>
+   <label>Atleta<select id="iv-ath" onchange="invGen()">${L.map(e => `<option value="${e.lic}" ${e.lic === INV.lic ? 'selected' : ''}>${esc(entryName(e))}</option>`).join('')}</select></label>
+   <label>Local (piscina)<input id="iv-loc" value="${esc(((S.addrs || {})[invKey()] || {}).loc || p.city || '')}" oninput="invGen()" placeholder="ex.: Piscinas do Fluvial, Porto" autocomplete="off"></label>
+   <label>Morada (opcional)<input id="iv-addr" value="${esc(((S.addrs || {})[invKey()] || {}).addr || '')}" oninput="invGen()" placeholder="ex.: Rua …, 4000-000 Porto" autocomplete="off"></label>
+   <label>Mensagem (podes editar)<textarea id="iv-txt" rows="14"></textarea></label>
+   <div class="btns"><button class="big wa" onclick="invWA()">WhatsApp</button><button class="big" onclick="invShare()">Partilhar…</button><button class="sm" onclick="copyText($('#iv-txt').value)">Copiar</button><button class="sm" onclick="exClose()">Fechar</button></div></div>`;
+  $('#modal').classList.add('on'); invGen();
+}
+function invGen() {
+  const p = prog(), lic = $('#iv-ath').value, addr = $('#iv-addr').value.trim(), loc = $('#iv-loc').value.trim(), es = p.entries.filter(e => e.lic === lic), e0 = es[0];
+  S.addrs = S.addrs || {}; S.addrs[invKey()] = { loc, addr }; save();
+  $('#iv-txt').value = Core.invite({ nome: first(lic) === lic ? entryName(e0).split(' ')[0] : first(lic), fem: /^f/i.test(e0.sex || ''), meet: p.name, place: loc, addr, d1: p.d1, d2: p.d2,
+    events: es.map(e => ({ date: e.time.slice(0, 10), time: e.time.slice(11, 16), key: e.key })) });
+}
+function invWA() { const t = $('#iv-txt').value; if (AND) return AND.whatsapp(t); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }
+function invShare() { const t = $('#iv-txt').value; if (AND) return AND.share(t); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t); }
 
 // ---------- Atletas ----------
 function vAthletes() {
@@ -246,15 +274,7 @@ function vCert() {
    <label>Atleta<select onchange="sub.lic=this.value;render()">${ppl.map(l => `<option value="${l}" ${l === lic ? 'selected' : ''}>${esc(nm(l))}</option>`).join('')}</select></label>
    <button class="big" onclick="printCert()">🖨️ Guardar PDF / Imprimir (A4)</button><p class="muted">No ecrã de impressão escolhe «Guardar como PDF».</p></div>${certHTML(lic, mid)}`;
 }
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-function dataExtenso(d1, d2) {
-  if (!d1) return '';
-  const a = d1.split('-').map(Number), b = (d2 || d1).split('-').map(Number);
-  if (d1 === (d2 || d1)) return `${a[2]} de ${MESES[a[1] - 1]} de ${a[0]}`;
-  if (a[0] === b[0] && a[1] === b[1]) return `${a[2]} e ${b[2]} de ${MESES[a[1] - 1]} de ${a[0]}`;
-  if (a[0] === b[0]) return `${a[2]} de ${MESES[a[1] - 1]} a ${b[2]} de ${MESES[b[1] - 1]} de ${a[0]}`;
-  return `${a[2]} de ${MESES[a[1] - 1]} de ${a[0]} a ${b[2]} de ${MESES[b[1] - 1]} de ${b[0]}`;
-}
+const dataExtenso = Core.dataExtenso;
 function printCert() { if (AND) AND.print(); else window.print(); }
 function certHTML(lic, mid) {
   const m = S.meets[mid], mine = S.results.filter(r => r.l === lic && r.m === mid).sort((a, b) => a.d.localeCompare(b.d) || Core.evOrder(a.k) - Core.evOrder(b.k));
