@@ -173,16 +173,17 @@ function openInvite() {
   INV = { lic: (L.find(e => isFol(e.lic)) || L[0]).lic };
   $('#modal').innerHTML = `<div class="card"><h2>Convite para a família</h2>
    <label>Atleta<select id="iv-ath" onchange="invGen()">${L.map(e => `<option value="${e.lic}" ${e.lic === INV.lic ? 'selected' : ''}>${esc(entryName(e))}</option>`).join('')}</select></label>
-   <label>Local (piscina)<input id="iv-loc" value="${esc(((S.addrs || {})[invKey()] || {}).loc || p.city || '')}" oninput="invGen()" placeholder="ex.: Piscinas do Fluvial, Porto" autocomplete="off"></label>
-   <label>Morada (opcional)<input id="iv-addr" value="${esc(((S.addrs || {})[invKey()] || {}).addr || '')}" oninput="invGen()" placeholder="ex.: Rua …, 4000-000 Porto" autocomplete="off"></label>
+   <label>Local (piscina)<input id="iv-loc" value="${esc(p.venue || ((S.addrs || {})[invKey()] || {}).loc || p.city || '')}" oninput="invGen()" placeholder="ex.: Piscinas do Fluvial, Porto" autocomplete="off"></label>
+   <label>Morada<input id="iv-addr" value="${esc(p.address || ((S.addrs || {})[invKey()] || {}).addr || '')}" oninput="invGen()" placeholder="ex.: Rua …, 4000-000 Porto" autocomplete="off"></label>
+   <label>Link do Google Maps (opcional)<input id="iv-map" value="${esc(p.maps || '')}" oninput="invGen()" placeholder="https://maps.app.goo.gl/…" autocomplete="off"></label>
    <label>Mensagem (podes editar)<textarea id="iv-txt" rows="14"></textarea></label>
    <div class="btns"><button class="big wa" onclick="invWA()">WhatsApp</button><button class="big" onclick="invShare()">Partilhar…</button><button class="sm" onclick="copyText($('#iv-txt').value)">Copiar</button><button class="sm" onclick="exClose()">Fechar</button></div></div>`;
   $('#modal').classList.add('on'); invGen();
 }
 function invGen() {
-  const p = prog(), lic = $('#iv-ath').value, addr = $('#iv-addr').value.trim(), loc = $('#iv-loc').value.trim(), es = p.entries.filter(e => e.lic === lic), e0 = es[0];
+  const p = prog(), lic = $('#iv-ath').value, addr = $('#iv-addr').value.trim(), loc = $('#iv-loc').value.trim(), map = $('#iv-map').value.trim(), es = p.entries.filter(e => e.lic === lic), e0 = es[0];
   S.addrs = S.addrs || {}; S.addrs[invKey()] = { loc, addr }; save();
-  $('#iv-txt').value = Core.invite({ nome: first(lic) === lic ? entryName(e0).split(' ')[0] : first(lic), fem: /^f/i.test(e0.sex || ''), meet: p.name, place: loc, addr, d1: p.d1, d2: p.d2,
+  $('#iv-txt').value = Core.invite({ nome: first(lic) === lic ? entryName(e0).split(' ')[0] : first(lic), fem: /^f/i.test(e0.sex || ''), meet: p.name, place: loc, addr, map, d1: p.d1, d2: p.d2,
     events: es.map(e => ({ date: e.time.slice(0, 10), time: e.time.slice(11, 16), key: e.key })) });
 }
 function invWA() { const t = $('#iv-txt').value; if (AND) return AND.whatsapp(t); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }
@@ -329,9 +330,10 @@ function loadPdfjs() {
 }
 async function pdfLines(file) {
   await loadPdfjs();
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, lines = [];
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, lines = [], maps = [];
   for (let p = 1; p <= pdf.numPages; p++) {
-    const tc = await (await pdf.getPage(p)).getTextContent();
+    const page = await pdf.getPage(p), tc = await page.getTextContent();
+    try { (await page.getAnnotations()).forEach(an => { if (an.url && /maps|goo\.gl/i.test(an.url) && !maps.includes(an.url)) maps.push(an.url); }); } catch (_) {}
     const its = tc.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width }));
     its.sort((a, b) => b.y - a.y || a.x - b.x);
     let row = null; const rows = [];
@@ -340,7 +342,7 @@ async function pdfLines(file) {
     lines.push('');
     if (p % 10 === 0) { $('#busytxt').textContent = `A ler o PDF… página ${p} de ${pdf.numPages}`; await new Promise(r => setTimeout(r)); }
   }
-  return lines;
+  lines.maps = maps; return lines;
 }
 // atletas com id provisório ("x-nome") ganham o número de licença real quando aparecem num ficheiro
 function resolveSynthetic(list) {
@@ -356,11 +358,11 @@ function resolveSynthetic(list) {
 async function importProgram(file) {
   busy(true, 'A ler o programa…');
   try {
-    const r = Core.parseProgram(await pdfLines(file));
+    const L = await pdfLines(file), r = Core.parseProgram(L), vn = Core.parseVenue(L);
     if (!r.entries.length) throw new Error('Não encontrei séries neste PDF. É o PDF «Programa/Startlist»?');
     const fcp = r.entries.filter(e => Core.isFCP(e.club)); resolveSynthetic(fcp.map(e => ({ lic: e.lic, name: e.name, club: e.club })));
     const id = Core.slug(r.name + ' ' + (r.d1 || '')), old = S.programs[id];
-    S.programs[id] = { name: r.name, place: r.place, city: r.city, d1: r.d1, d2: r.d2, pool: old ? old.pool : 'C', entries: fcp, total: r.entries.length };
+    S.programs[id] = { name: r.name, place: r.place, city: r.city, d1: r.d1, d2: r.d2, pool: old ? old.pool : 'C', entries: fcp, total: r.entries.length, venue: vn.venue, address: vn.address, maps: (L.maps && L.maps[0]) || vn.maps };
     S.current = id; save(); busy(false); go('home');
     toast(`${fcp.length} entradas do FC Porto (${fcp.filter(e => isFol(e.lic)).length} dos seguidos) ✓`);
   } catch (e) { busy(false); toast(e.message || 'Erro a ler o PDF'); }

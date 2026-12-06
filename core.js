@@ -283,6 +283,14 @@ const Core = (() => {
     if (a[0] === b[0]) return `${a[2]} de ${MESES[a[1] - 1]} a ${b[2]} de ${MESES[b[1] - 1]} de ${a[0]}`;
     return `${a[2]} de ${MESES[a[1] - 1]} de ${a[0]} a ${b[2]} de ${MESES[b[1] - 1]} de ${b[0]}`;
   }
+  // Secção «Localização:» do programa: nome da piscina, morada e link do Google Maps (impresso)
+  function parseVenue(lines) {
+    const i = lines.findIndex(l => /^Localiza[cç][aã]o:?$/i.test(l.trim()));
+    if (i < 0) return { venue: '', address: '', maps: '' };
+    const blk = []; for (let j = i + 1; j < lines.length && blk.length < 4; j++) { const l = lines[j].trim(); if (!l) { if (blk.length) break; else continue; } blk.push(l); }
+    const url = blk.find(l => /^https?:\/\//i.test(l)) || '', txt = blk.filter(l => !/^https?:\/\//i.test(l));
+    return { venue: txt[0] || '', address: txt[1] || '', maps: url };
+  }
   // Texto de convite para a família. o = {nome, fem, meet, place, addr, events:[{date:'aaaa-mm-dd', time:'HH:MM', key}]}
   function invite(o) {
     const ev = (o.events || []).slice().sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
@@ -291,6 +299,7 @@ const Core = (() => {
     let t = `🏊 ${art} ${o.nome} vai competir!\n\n🏆 ${o.meet}\n`;
     if (o.place) t += `📍 ${o.place}\n`;
     if (o.addr) t += `🧭 ${o.addr}\n`;
+    if (o.map) t += `🗺️ ${o.map}\n`;
     t += `📅 ${days.length ? (multi ? days.map(d => `${diaSemana(d)}, ${dataExtenso(d)}`).join(' e ') : `${diaSemana(days[0])}, ${dataExtenso(days[0])}`) : dataExtenso(o.d1, o.d2)}\n`;
     if (ev.length) {
       t += '\n⏱️ Provas previstas:\n';
@@ -303,6 +312,6 @@ const Core = (() => {
     return t;
   }
 
-  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite };
+  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
