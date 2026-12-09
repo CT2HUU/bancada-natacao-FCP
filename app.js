@@ -309,6 +309,7 @@ function vData() {
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
    <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro.</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo</button></div>
+   <div class="card"><h3>Ajuda</h3><button class="sm" onclick="tourStart()">❓ Ver o tour da app</button></div>
    <div class="card"><h3>Em memória</h3><p class="muted">${Object.keys(S.athletes).length} atletas · ${S.results.length} tempos · ${ms.length} competições</p>
    ${ms.slice(0, 15).map(([id, m]) => `<div>${esc(m.name)} <span class="muted">· ${dmy(m.d1)} · ${S.results.filter(r => r.m === id).length} tempos</span></div>`).join('')}
    <button class="sm danger" id="wipe" onclick="wipe()">Apagar todos os dados</button></div>`;
@@ -445,4 +446,4 @@ function tick() { const now = Date.now(); document.querySelectorAll('.cd[data-t]
 setInterval(tick, 1000);
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 try { if (!AND && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
-loadState().then(render);
+loadState().then(() => { render(); if (window.tourAuto || typeof tourAuto === 'function') tourAuto(); });

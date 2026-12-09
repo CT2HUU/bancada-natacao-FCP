@@ -42,3 +42,13 @@ nav button{flex:1;background:none;padding:10px 2px;color:var(--mu);font-size:11p
 .ct table{text-align:left}.ct th{background:#0b3a8c;color:#fff;padding:6px}.stat{display:flex;gap:10px;margin:16px 0}.stat div{flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:8px}.stat b{display:block;font-size:26px;color:#0b3a8c}.stat span{font-size:12px;color:#555}
 .mot{font-size:16px;font-style:italic;margin:16px 8px}.sg{margin-top:30px;text-align:right}.sg span{border-top:1px solid #333;padding:4px 40px 0;font-size:13px}
 @media print{@page{size:A4;margin:12mm}body{background:#fff;padding:0}header,nav,#toast,#modal,#busy,#main>*:not(#cert){display:none!important}#main{padding:0;max-width:none}.ct{min-height:260mm;font-size:15px;display:block}.ct h1{font-size:34px}.ct h2{font-size:40px}.ct table{font-size:15px}}
+/* tour guiado */
+header{display:flex;align-items:center;justify-content:space-between}#help{background:#ffffff26;color:#fff;border-radius:50%;width:34px;height:34px;font-weight:800;font-size:18px}
+#tour{display:none;position:fixed;inset:0;z-index:30}#tour.on{display:block}
+#tspot{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(8,16,36,.72);outline:3px solid #fff;pointer-events:none}
+#tour:not(:has(#tspot[style*="block"])){background:rgba(8,16,36,.72)}
+#tcard{position:fixed;left:12px;right:12px;max-width:520px;margin:auto;background:var(--cd);color:var(--tx);border-radius:18px;padding:16px;box-shadow:0 10px 40px #0007}
+#tcard.mid{top:50%;transform:translateY(-50%)}#tcard.low{bottom:96px}
+#tcard h3{margin:6px 0 6px;font-size:19px}#tcard p{margin:0 0 10px;line-height:1.5;font-size:15.5px}
+.tdots{display:flex;gap:5px}.tdots i{width:7px;height:7px;border-radius:50%;background:var(--bd)}.tdots i.on{background:var(--ac);width:18px;border-radius:4px}
+.tbtn{display:flex;gap:6px;align-items:center}.tbtn .big{margin:0}.tbtn .sm{margin:0}
