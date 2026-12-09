@@ -1,11 +1,74 @@
-# Bancada Natação FCP
+# Bancada Natação FCP 🏊
 
-App web (PWA) para pais de nadadores: programa da competição com contagem decrescente, tempos, histórico, comparações,
-exportação da linha para Excel e certificado A4.
+App web (PWA) para **pais de nadadores**: histórico de tempos sempre à mão, comparação entre atletas, apoio no dia da prova, convite para a família, linha pronta para o Excel e certificado A4.
 
-- Os dados ficam guardados **no telemóvel de cada utilizador** (IndexedDB). Este repositório só contém o código.
-- Importa: programa (PDF Splash Meet Manager), resultados (LXF/LEF/PDF) e histórico (JSON).
-- Instalação: abrir o endereço no Chrome → menu ⋮ → «Instalar app» / «Adicionar ao ecrã principal».
+- 🔒 Os dados ficam **só no telemóvel de cada utilizador** (IndexedDB). Este repositório contém apenas o código, nenhum dado de atletas.
+- 📥 Importa: programa da competição (PDF Splash Meet Manager), resultados (LXF, LEF ou PDF) e histórico/cópia de segurança (JSON).
+- 📱 Funciona em Android e iPhone, e também offline depois da primeira abertura.
 
-## Tour
-Na primeira utilização abre um tour guiado de 11 passos (`tour.js`). Para o rever: botão **?** no cabeçalho ou Dados → Ajuda.
+## Instalar
+
+Abre o endereço da app no navegador do telemóvel e adiciona-a ao ecrã inicial:
+
+- **Android (Chrome):** menu ⋮ → «Instalar app» ou «Adicionar ao ecrã principal».
+- **iPhone (Safari):** botão Partilhar → «Adicionar ao ecrã principal».
+
+## Tour da app
+
+Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o rever: botão **?** no canto superior direito, ou **Dados → Ajuda → Ver o tour da app**. Em resumo:
+
+| | |
+|:--:|:--:|
+| ![Bem-vindo](docs/tour/01.png) | ![Carregar os dados](docs/tour/02.png) |
+| **Bem-vindo** | **1 · Carregar os dados** |
+
+### Passo a passo
+
+1. **Carregar os dados.** Em **Dados** carregas tudo o que a app usa: o **histórico** (ficheiro JSON, só uma vez), os **resultados** de torneios (LXF ou PDF; entram todos os nadadores) e o **programa** da competição (PDF) para o dia da prova. Podes escolher vários ficheiros de uma vez.
+
+   ![Carregar os dados](docs/tour/02.png)
+
+2. **Atletas e histórico.** Procura qualquer nadador. A ficha mostra os **melhores tempos**, o **histórico** de cada prova com a evolução e as **competições**. Toca em ☆ para **seguir** os atletas que te interessam: passam a aparecer em primeiro lugar.
+
+   ![Atletas e histórico](docs/tour/03.png)
+
+3. **Comparar.** Junta até 4 atletas e vê o **gráfico** da evolução e a **tabela de melhores tempos** lado a lado. Funciona sem estares numa competição.
+
+   ![Comparar](docs/tour/04.png)
+
+4. **Dia da prova.** Carrega o **programa (PDF)**. O Início passa a mostrar a **contagem decrescente** para a próxima prova, com a série, a pista e a hora a que deves ir para a **câmara de chamada**.
+
+   ![Dia da prova](docs/tour/05.png)
+
+5. **Lançar o tempo.** Toca na prova e escreve o tempo assim que a vês terminar (`1:45.84` ou `28,31`). A app compara com o histórico e prepara a mensagem para **WhatsApp**, **Partilhar** ou **Copiar**. Se viste a prova, **não precisas de carregar resultados**; só os usas nas provas que não viste.
+
+   ![Lançar o tempo](docs/tour/06.png)
+
+6. **Linha para o Excel.** Com o tempo lançado, **📋 Linha para o Excel** monta a linha da competição com as colunas certas. Podes **copiar a linha** ou gerar um **.xlsx**, e colas na folha do atleta no teu ficheiro.
+
+   ![Linha para o Excel](docs/tour/07.png)
+
+7. **Certificado.** Escolhe a competição e o atleta e a app cria um **certificado de participação em A4**, com a data da competição, os tempos e os recordes pessoais. «Guardar como PDF» e está pronto a imprimir.
+
+   ![Certificado](docs/tour/08.png)
+
+8. **Convite para a família.** No Início, **✉️ Convite família** escreve a mensagem com a piscina, a morada, o link do Google Maps (lidos do programa), o dia e as **provas e horas** do atleta, com «cheguem mais cedo» e «confirmem a presença». Editas o texto e envias por WhatsApp.
+
+   ![Convite para a família](docs/tour/09.png)
+
+9. **Cópia de segurança.** Tudo fica guardado no aparelho. Em **Dados → Exportar tudo** fazes uma cópia, que também serve para passar os dados a outro telemóvel.
+
+   ![Cópia de segurança](docs/tour/10.png)
+
+## Formatos aceites
+
+| Ficheiro | Para quê |
+|---|---|
+| Programa (PDF do Splash Meet Manager) | Dia da prova: séries, pistas, horas; local, morada e link do Maps |
+| Resultados `.lxf` / `.lef` (Lenex) | Histórico completo de uma competição, todos os nadadores |
+| Resultados PDF (completos ou por prova) | Alternativa ao LXF |
+| Histórico `.json` | Cópia de segurança e histórico inicial |
+
+## Para programadores
+
+HTML/JS simples, sem build. `core.js` (leitura de ficheiros e lógica), `app.js` (interface), `tour.js` (tour guiado), `sw.js` (offline), `lib/` (pdf.js e JSZip). Para testar localmente: `python3 -m http.server` na pasta e abrir `http://localhost:8000`.
