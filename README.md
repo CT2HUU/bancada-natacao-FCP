@@ -17,10 +17,7 @@ Abre o endereço da app no navegador do telemóvel e adiciona-a ao ecrã inicial
 
 Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o rever: botão **?** no canto superior direito, ou **Dados → Ajuda → Ver o tour da app**. Em resumo:
 
-| | |
-|:--:|:--:|
-| ![Bem-vindo](docs/tour/01.png) | ![Carregar os dados](docs/tour/02.png) |
-| **Bem-vindo** | **1 · Carregar os dados** |
+![Bem-vindo](docs/tour/01.png)
 
 ### Passo a passo
 
