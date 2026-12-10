@@ -7,7 +7,7 @@
    "athletes": 238,
    "results": 1659,
    "meets": 2,
-   "bytes": 89995,
+   "bytes": 89996,
    "updated": "2026-12-10"
   },
   {
@@ -16,7 +16,16 @@
    "athletes": 300,
    "results": 3687,
    "meets": 5,
-   "bytes": 186473,
+   "bytes": 186403,
+   "updated": "2026-12-10"
+  },
+  {
+   "season": "2024/2025",
+   "file": "2024-2025.json",
+   "athletes": 226,
+   "results": 1020,
+   "meets": 1,
+   "bytes": 58728,
    "updated": "2026-12-10"
   },
   {
@@ -25,7 +34,7 @@
    "athletes": 192,
    "results": 351,
    "meets": 1,
-   "bytes": 25767,
+   "bytes": 25690,
    "updated": "2026-12-10"
   }
  ]

@@ -40,6 +40,10 @@ for (const f of args.filter(a => !a.startsWith('--'))) {
   console.log(`${path.basename(f)}: ${imp.name} (${imp.d1}) → +${r.addR} tempos, ${r.upd} atualizados`);
 }
 
+// uniformiza clubes escritos de várias formas (acentos, maiúsculas): fica a variante com acentos
+{ const canon = {}; const key = c => Core.norm(c).replace(/[^a-z0-9]/g, '');
+  for (const a of Object.values(S.athletes)) if (a.club) { const k = key(a.club); if (!canon[k] || (/[^\x00-\x7f]/.test(a.club) && !/[^\x00-\x7f]/.test(canon[k]))) canon[k] = a.club; }
+  for (const a of Object.values(S.athletes)) if (a.club) a.club = canon[key(a.club)]; }
 const packs = Core.buildPacks(S, today), index = [];
 for (const [sea, p] of Object.entries(packs)) {
   const file = sea.replace('/', '-') + '.json';
