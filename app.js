@@ -65,6 +65,7 @@ function render() {
   const R = { home: vHome, prog: vProg, prova: vProva, ath: vAthletes, athp: vAthPage, cmp: vCompare, cert: vCert, data: vData };
   $('#main').innerHTML = (R[view] || vHome)();
   tick();
+  if (view === 'data') appVer();
 }
 
 // ---------- Início: contagem decrescente ----------
@@ -145,6 +146,18 @@ function ensureAthlete(e) {
   if (!S.athletes[e.lic]) S.athletes[e.lic] = { lic: e.lic, name: Core.titleCase(e.name), club: e.club, sex: e.sex === 'Femin.' ? 'F' : 'M' };
 }
 function meetIdOfProgram(p) { return Core.slug(p.name + ' ' + (p.d1 || '')); }
+async function appUpdate() {
+  if (AND) return toast('Na app Android instala o novo APK para atualizar.');
+  if (!navigator.onLine) return toast('Sem internet: liga-te e tenta outra vez.');
+  busy(true, 'A atualizar…');
+  try {
+    clearTimeout(saveT); try { await IDB.set('state', S); } catch (e) { try { localStorage.setItem('bancada_state', JSON.stringify(S)); } catch (_) {} }
+    if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch (e) {}
+  location.href = location.pathname + '?u=' + Date.now();
+}
+async function appVer() { try { const k = (await caches.keys()).filter(x => x.startsWith('bancada-')).sort().pop(); const el = $('#app-ver'); if (el) el.textContent = k ? 'Versão ' + k.replace('bancada-', '') : ''; } catch (e) {} }
 function tinPrev() { const t = Core.parseTime($('#tin').value); $('#tprev').innerHTML = t ? '= <b>' + (t >= 6000 ? Math.floor(t / 6000) + ' min ' : '') + Math.floor(t % 6000 / 100) + ' seg e ' + (t % 100) + ' centésimas</b> (' + fmt(t) + ')' : ($('#tin').value ? 'Não percebi este tempo' : ''); }
 function saveTime() {
   const e = curE(), v = Core.parseTime($('#tin').value);
@@ -423,6 +436,7 @@ function vData() {
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
    <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro.</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo</button><button class="sm" onclick="openXlsx()">📊 Excel dos atletas</button></div>
    <div class="card"><h3>Ajuda</h3><button class="sm" onclick="tourStart()">❓ Ver o tour da app</button></div>
+   <div class="card"><h3>Atualizar a app</h3><p class="muted">Se uma novidade não aparece, força a app a ir buscar a versão mais recente (precisa de internet). Os teus dados <b>não</b> são apagados.</p><button class="sm" onclick="appUpdate()">🔄 Atualizar agora</button> <span id="app-ver" class="muted"></span></div>
    <div class="card"><h3>Em memória</h3><p class="muted">${Object.keys(S.athletes).length} atletas · ${S.results.length} tempos · ${ms.length} competições</p>
    ${ms.slice(0, 15).map(([id, m]) => `<div>${esc(m.name)} <span class="muted">· ${dmy(m.d1)} · ${S.results.filter(r => r.m === id).length} tempos</span></div>`).join('')}
    <button class="sm danger" id="wipe" onclick="wipe()">Apagar todos os dados</button></div>`;
