@@ -386,18 +386,19 @@ async function importResults(files) {
 async function importJson(file) {
   try {
     const j = JSON.parse(await file.text());
-    if (j.kind === 'historico' || (j.athletes && Array.isArray(j.athletes))) {
+    if (j.kind === 'historico' || (j.athletes && Array.isArray(j.results))) {  // histórico (lista) ou cópia de segurança exportada (objeto)
       const ath = {}; (Array.isArray(j.athletes) ? j.athletes : Object.values(j.athletes)).forEach(a => ath[a.lic] = a);
       const known = new Set(S.results.map(Core.resKeyOf)); let add = 0;
       Object.values(ath).forEach(a => { S.athletes[a.lic] = Object.assign({}, S.athletes[a.lic] || {}, a); });
-      for (const r of j.results) { const k = Core.resKeyOf(r); if (!known.has(k)) { S.results.push(r); known.add(k); add++; } }
+      for (const r of (j.results || [])) { const k = Core.resKeyOf(r); if (!known.has(k)) { S.results.push(r); known.add(k); add++; } }
       Object.assign(S.meets, j.meets || {});
       (j.follow || []).forEach(l => { if (!S.follow.includes(l)) S.follow.push(l); });
-      if (j.programs) Object.assign(S.programs, j.programs); if (j.current && !S.current) S.current = j.current;
+      if (j.programs) Object.assign(S.programs, j.programs); if (j.current && !S.current && S.programs[j.current]) S.current = j.current;
+      if (j.addrs) S.addrs = Object.assign({}, j.addrs, S.addrs || {});
       toast(`${add} tempos acrescentados ✓`);
     } else throw new Error('formato');
     pruneMeets(); save(); render();
-  } catch (e) { toast('Ficheiro inválido'); }
+  } catch (e) { toast(e instanceof SyntaxError ? 'Ficheiro inválido: não é um ficheiro JSON' : e.message === 'formato' ? 'Ficheiro não reconhecido: não é um histórico nem uma cópia de segurança da Bancada' : 'Erro ao importar: ' + e.message); }
 }
 $('#f-prog').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importProgram(f); };
 $('#f-res').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importResults(f); };
