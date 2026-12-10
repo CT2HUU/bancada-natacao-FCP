@@ -52,3 +52,4 @@ header{display:flex;align-items:center;justify-content:space-between}#help{backg
 #tcard h3{margin:6px 0 6px;font-size:19px}#tcard p{margin:0 0 10px;line-height:1.5;font-size:15.5px}
 .tdots{display:flex;gap:5px}.tdots i{width:7px;height:7px;border-radius:50%;background:var(--bd)}.tdots i.on{background:var(--ac);width:18px;border-radius:4px}
 .tbtn{display:flex;gap:6px;align-items:center}.tbtn .big{margin:0}.tbtn .sm{margin:0}
+.tt td,.tt th{white-space:normal;padding:6px 3px;font-size:13px;vertical-align:top}.tt td:first-child{white-space:nowrap}

@@ -25,7 +25,7 @@ Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o reve
 
    ![Carregar os dados](docs/tour/02.png)
 
-2. **Atletas e histórico.** Procura qualquer nadador. A ficha mostra os **melhores tempos**, o **histórico** de cada prova com a evolução e as **competições**. Toca em ☆ para **seguir** os atletas que te interessam: passam a aparecer em primeiro lugar.
+2. **Atletas e histórico.** Procura qualquer nadador. A ficha mostra os **melhores tempos**, o **histórico** de cada prova com a evolução e as **competições**. O separador **🎯 TAC** mostra quanto falta para os tempos de acesso dos Campeonatos Zonais e Nacionais. Toca em ☆ para **seguir** os atletas que te interessam: passam a aparecer em primeiro lugar.
 
    ![Atletas e histórico](docs/tour/03.png)
 
@@ -57,6 +57,15 @@ Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o reve
 
    ![Cópia de segurança](docs/tour/10.png)
 
+## 🎯 Distância aos TAC (Zonal e Nacional)
+
+Na ficha de cada atleta, o separador **TAC** compara os tempos com os tempos de admissão da FPN (época 2026/2027) e diz **quanto falta** (ou a margem que já há) para cada campeonato: Zonal, Nacional, etc.
+
+- O escalão sugerido vem do ano de nascimento (Infantis B 2014, Infantis A 2013, Juvenis B 2012, Juvenis A 2011, Juniores 2009-2010, Seniores até 2008). Podes mudá-lo.
+- Conta o **melhor tempo individual, na mesma piscina**, obtido **dentro da janela de datas** de cada campeonato (por exemplo, o Zonal de Infantis aceita tempos de 01/01/2026 a 16/02/2027).
+- No dia da prova, o **Resumo** da prova mostra o TAC dessa prova e a mensagem de **WhatsApp** inclui quanto falta, ou que o TAC foi conseguido.
+- As tabelas estão em [`dados/tac/2026-2027.json`](dados/tac/2026-2027.json) (fonte: Regulamento das Competições Nacionais 2026-2027 da FPN, Anexo a). Para a época seguinte basta acrescentar o ficheiro da nova época.
+
 ## Tempos de épocas anteriores
 
 Em **Dados → 📚 Tempos de épocas anteriores** aparece a lista de épocas já publicadas (2025/2026, 2026/2027, …). Tocas em **Importar** (ou **Importar todas**) e os resultados oficiais da ANNP dessa época juntam-se ao teu histórico: o que já tens não é apagado nem duplicado. Quando uma época é atualizada, aparece o botão **Atualizar**. Precisa de internet só nesse momento.
@@ -83,4 +92,4 @@ O conversor junta os ficheiros novos aos pacotes que já existem, separa por ép
 
 ## Para programadores
 
-HTML/JS simples, sem build. `core.js` (leitura de ficheiros e lógica), `app.js` (interface), `tour.js` (tour guiado), `sw.js` (offline), `lib/` (pdf.js e JSZip), `dados/epocas/` (pacotes por época) e `tools/` (conversor de resultados em pacotes). Para testar localmente: `python3 -m http.server` na pasta e abrir `http://localhost:8000`.
+HTML/JS simples, sem build. `core.js` (leitura de ficheiros e lógica), `app.js` (interface), `tour.js` (tour guiado), `sw.js` (offline), `lib/` (pdf.js e JSZip), `dados/epocas/` (pacotes por época), `dados/tac/` (tempos de admissão) e `tools/` (conversor de resultados em pacotes). Para testar localmente: `python3 -m http.server` na pasta e abrir `http://localhost:8000`.

@@ -273,6 +273,34 @@ const Core = (() => {
   }
   const dmy = d => d ? d.split('-').reverse().join('/') : '';
 
+
+  // ---------- TAC (tempos de admissão) – distância aos Campeonatos Zonais e Nacionais ----------
+  // tac = conteúdo de dados/tac/<época>.json. Mesma regra do Excel: melhor tempo (individual) na piscina certa,
+  // com data dentro da janela de cada campeonato, comparado com o TAC dessa prova.
+  function tacGroupOf(tac, birth) {
+    const y = birth ? +String(birth).slice(0, 4) : 0;
+    if (!y) return null;
+    return tac.byBirth[y] || (y <= tac.olderThan ? tac.olderGroup : null);
+  }
+  function tacEval(S, tac, lic, key, pool, group) {
+    const a = S.athletes[lic], sex = a && /^f/i.test(a.sex || '') ? 'F' : a && /^m/i.test(a.sex || '') ? 'M' : null;
+    if (!tac || !sex || !group || !tac.groups[group]) return [];
+    const table = ((tac.tac[pool] || {})[sex] || {})[key];
+    if (!table) return [];
+    return tac.groups[group].map(id => {
+      const cat = tac.cats.find(x => x.id === id), target = table[id];
+      if (!cat || !target) return null;
+      const valid = S.results.filter(r => r.l === lic && r.k === key && (r.c || 'C') === pool && r.d >= cat.from && r.d <= cat.to);
+      const best = valid.length ? Math.min(...valid.map(r => r.t)) : null;
+      return { id, short: cat.short, kind: cat.kind, comp: cat.comp, from: cat.from, to: cat.to, tac: target, best, delta: best == null ? null : best - target };
+    }).filter(Boolean);
+  }
+  // linhas de texto para a mensagem de WhatsApp
+  function tacLines(ev, group) {
+    return ev.filter(x => x.delta != null).map(x => x.delta <= 0
+      ? `✅ TAC ${x.short} (${group}): conseguido, com margem de ${fmtSec(-x.delta)} (TAC ${fmt(x.tac)}).`
+      : `🎯 TAC ${x.short} (${group}): faltam ${fmtSec(x.delta)} (TAC ${fmt(x.tac)}, melhor válido ${fmt(x.best)}).`);
+  }
   // ---------- Pacotes por época (dados/epocas/*.json) ----------
   // Formato compacto: tabelas de clubes/provas/escalões/competições e linhas em arrays.
   // athletes: [lic, nome, anoNasc, sexo, clube#]  results: [atleta#, data, prova#, piscina, cs, competição#, lugar, lugarGeral, pontos, escalão#]
@@ -362,6 +390,6 @@ const Core = (() => {
     return t;
   }
 
-  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue, buildPacks, mergePack };
+  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

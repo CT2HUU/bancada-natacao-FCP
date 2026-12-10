@@ -130,6 +130,7 @@ function vProva() {
     const ks = Object.keys(rel); if (ks.length) h += '<p><b>Provas parecidas (melhores):</b> ' + ks.map(k => esc(k) + ' ' + fmt(rel[k])).join(' · ') + '</p>';
   }
   if (other) h += `<p class="muted">Piscina ${poolName(pool === 'C' ? 'L' : 'C')}: melhor ${fmt(other.best)} (${dmy(other.bestAt.d)}).</p>`;
+  h += tacBlock(e, pool);
   h += `</div><div class="card"><h3>Tempo feito</h3><div class="inp"><input id="tin" inputmode="decimal" placeholder="ex.: 1:45.84 ou 28,31" value="${done ? fmt(done.t) : ''}" autocomplete="off"><button class="big" onclick="saveTime()">Guardar</button></div>`;
   if (done) {
     h += `<pre id="msg">${esc(msgText(e))}</pre><div class="btns"><button class="big wa" onclick="shareWA()">WhatsApp</button><button class="big" onclick="shareN()">Partilhar…</button><button class="sm" onclick="copyMsg()">Copiar</button><button class="sm" onclick="openExport('${e.lic}','${S.current}')">📋 Linha para o Excel</button><button class="sm danger" onclick="delTime()">Apagar</button></div>`;
@@ -154,7 +155,7 @@ function saveTime() {
   save(); render(); toast('Guardado ✓');
 }
 function delTime() { const e = curE(); S.results = S.results.filter(r => !(r.l === e.lic && r.d === e.date && r.k === e.key && r.m === S.current)); save(); render(); }
-function msgText(e) { const r = resultOf(e); return Core.message(first(e.lic) === e.lic ? entryName(e).split(' ')[0] : first(e.lic), e.key, r.t, Core.history(S, e.lic, e.key, r.c).filter(x => !(x.m === S.current && x.d === e.date)), e.seed) + '\n\n' + prog().name; }
+function msgText(e) { const r = resultOf(e), tl = tacText(e, r.c); return Core.message(first(e.lic) === e.lic ? entryName(e).split(' ')[0] : first(e.lic), e.key, r.t, Core.history(S, e.lic, e.key, r.c).filter(x => !(x.m === S.current && x.d === e.date)), e.seed) + tl + '\n\n' + prog().name; }
 function shareWA() { const e = curE(), t = msgText(e); if (AND) return AND.whatsapp(t); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }
 function shareN() { const t = msgText(curE()); if (AND) return AND.share(t); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t); }
 function copyMsg() { copyText(msgText(curE())); }
@@ -188,6 +189,40 @@ function invGen() {
 }
 function invWA() { const t = $('#iv-txt').value; if (AND) return AND.whatsapp(t); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }
 function invShare() { const t = $('#iv-txt').value; if (AND) return AND.share(t); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t); }
+
+// ---------- TAC: distância aos tempos de acesso (Zonal e Nacional) ----------
+let TAC = null;
+const tacCell = (x, withBest) => (x.best == null ? '<span class="muted">sem tempo</span>'
+  : x.delta <= 0 ? `<b class="ok">✓ margem ${fmtSec(-x.delta)}</b>` : `<b style="color:#d97706">faltam ${fmtSec(x.delta)}</b>`)
+  + `<br><span class="muted">TAC ${fmt(x.tac)}${withBest && x.best != null ? '<br>tem ' + fmt(x.best) : ''}</span>`;
+const tacGroup = l => TAC && S.athletes[l] ? Core.tacGroupOf(TAC, S.athletes[l].birth) : null;
+function tacTab(l) {
+  const a = S.athletes[l];
+  if (!TAC) return '<div class="card"><p class="muted">As tabelas de TAC ainda não carregaram. Abre a app com internet pelo menos uma vez.</p></div>';
+  if (!a.sex) return '<div class="card"><p class="muted">Falta o sexo deste atleta para escolher a tabela de TAC.</p></div>';
+  const grp = sub.tg || tacGroup(l) || 'Inf B', pool = sub.tp || 'C', sex = /^f/i.test(a.sex) ? 'F' : 'M';
+  const keys = Object.keys(TAC.tac[pool][sex]).sort((x, y) => Core.evOrder(x) - Core.evOrder(y));
+  const rows = keys.map(k => ({ k, ev: Core.tacEval(S, TAC, l, k, pool, grp) })).filter(r => r.ev.length);
+  const cats = TAC.groups[grp].map(id => TAC.cats.find(c => c.id === id));
+  return `<div class="card"><label>Escalão para o TAC<select onchange="sub.tg=this.value;render()">${Object.keys(TAC.groups).map(g => `<option ${g === grp ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
+   <div class="chips"><button class="${pool === 'C' ? 'on' : ''}" onclick="sub.tp='C';render()">Piscina curta</button><button class="${pool === 'L' ? 'on' : ''}" onclick="sub.tp='L';render()">Piscina longa</button></div>
+   ${tacGroup(l) && tacGroup(l) !== grp ? `<p class="muted">Pelo ano de nascimento seria «${esc(tacGroup(l))}».</p>` : ''}
+   <div class="tw"><table class="tt"><tr><th>Prova</th><th>Melhor</th>${cats.map(c => `<th>${esc(c.short)}</th>`).join('')}</tr>
+   ${rows.map(r => { const bs = [...new Set(r.ev.map(x => x.best))], same = bs.length === 1; return `<tr><td><b>${esc(r.k)}</b></td><td>${same && bs[0] != null ? '<b>' + fmt(bs[0]) + '</b>' : '<span class="muted">—</span>'}</td>${cats.map(c => { const x = r.ev.find(y => y.id === c.id); return `<td>${x ? tacCell(x, !same) : '<span class="muted">—</span>'}</td>`; }).join('')}</tr>`; }).join('') || '<tr><td class="muted">Sem TAC nesta piscina.</td></tr>'}</table></div>
+   <p class="muted">Conta o melhor tempo individual na mesma piscina, obtido dentro da janela de cada campeonato:<br>${cats.map(c => `• <b>${esc(c.short)}</b> (${esc(c.comp)}): de ${dmy(c.from)} a ${dmy(c.to)}`).join('<br>')}</p>
+   <p class="muted">Fonte: ${esc(TAC.source)}.</p></div>`;
+}
+function tacBlock(e, pool) {
+  const grp = tacGroup(e.lic); if (!grp) return '';
+  const ev = Core.tacEval(S, TAC, e.lic, e.key, pool, grp); if (!ev.length) return '';
+  return `<p><b>🎯 TAC ${esc(grp)}</b> <span class="muted">(piscina ${poolName(pool)})</span><br>${ev.map(x => `<b>${esc(x.short)}:</b> ${x.best == null ? 'sem tempo válido · TAC ' + fmt(x.tac) : x.delta <= 0 ? '<span class="ok">✓ conseguido (margem ' + fmtSec(-x.delta) + ')</span> · TAC ' + fmt(x.tac) : 'faltam <b>' + fmtSec(x.delta) + '</b> · TAC ' + fmt(x.tac) + ' · melhor válido ' + fmt(x.best)}`).join('<br>')}</p>`;
+}
+function tacText(e, pool) {
+  const grp = tacGroup(e.lic); if (!grp) return '';
+  const ln = Core.tacLines(Core.tacEval(S, TAC, e.lic, e.key, pool, grp), grp);
+  return ln.length ? '\n' + ln.join('\n') : '';
+}
+try { fetch('dados/tac/' + Core.season(new Date().toISOString().slice(0, 10)).replace('/', '-') + '.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { TAC = j; if (view === 'athp' || view === 'prova') render(); } }).catch(() => {}); } catch (e) {}
 
 // ---------- Épocas anteriores (pacotes publicados no GitHub) ----------
 const PACK_DIR = 'dados/epocas/';
@@ -246,7 +281,7 @@ function vAthPage() {
   const tab = sub.tab || 'best', B = Core.bests(S, l), n = S.results.filter(r => r.l === l).length;
   let h = `<button class="back" onclick="go('ath')">← Atletas</button><div class="card"><h2>${esc(nm(l))}</h2><p class="muted">${esc(a.club || '')}${a.birth ? ' · nasc. ' + a.birth.slice(0, 4) : ''} · lic. ${esc(l)} · ${n} tempos</p>
    <div class="btns"><button class="sm" onclick="toggleFollow('${l}')">${isFol(l) ? '★ A seguir' : '☆ Seguir'}</button><button class="sm" onclick="addCmp('${l}')">⚖️ Comparar</button></div></div>
-   <div class="tabs"><button class="${tab === 'best' ? 'on' : ''}" onclick="sub.tab='best';render()">Melhores</button><button class="${tab === 'hist' ? 'on' : ''}" onclick="sub.tab='hist';render()">Histórico</button><button class="${tab === 'meets' ? 'on' : ''}" onclick="sub.tab='meets';render()">Competições</button></div>`;
+   <div class="tabs"><button class="${tab === 'best' ? 'on' : ''}" onclick="sub.tab='best';render()">Melhores</button><button class="${tab === 'hist' ? 'on' : ''}" onclick="sub.tab='hist';render()">Histórico</button><button class="${tab === 'meets' ? 'on' : ''}" onclick="sub.tab='meets';render()">Competições</button><button class="${tab === 'tac' ? 'on' : ''}" onclick="sub.tab='tac';render()">🎯 TAC</button></div>`;
   if (tab === 'best') {
     const ks = Object.keys(B).sort((x, y) => Core.evOrder(x) - Core.evOrder(y));
     h += ks.length ? `<div class="card tw"><table><tr><th>Prova</th><th>Piscina curta</th><th>Piscina longa</th></tr>${ks.map(k => `<tr onclick="go('athp',{lic:'${l}',tab:'hist',key:'${k}',c:'${B[k].C ? 'C' : 'L'}'})"><td><b>${esc(k)}</b></td>${['C', 'L'].map(c => B[k][c] ? `<td><b>${fmt(B[k][c].t)}</b><br><span class="muted">${dmy(B[k][c].d)}</span></td>` : '<td class="muted">—</td>').join('')}</tr>`).join('')}</table><p class="muted">Toca numa prova para ver todos os tempos.</p></div>` : '<p class="muted">Ainda sem tempos. Carrega o histórico ou resultados em «Dados».</p>';
@@ -257,6 +292,8 @@ function vAthPage() {
     h += `<div class="card"><div class="inp"><select onchange="sub.key=this.value;sub.c=null;render()">${ks.map(k => `<option ${k === key ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select><select onchange="sub.c=this.value;render()"><option value="C" ${c === 'C' ? 'selected' : ''}>Curta</option><option value="L" ${c === 'L' ? 'selected' : ''}>Longa</option></select></div>`;
     h += an ? `<div class="stats"><div><small>Melhor</small><b>${fmt(an.best)}</b><i>${dmy(an.bestAt.d)}</i></div><div><small>Último</small><b>${fmt(an.last.t)}</b><i>${dmy(an.last.d)}</i></div><div><small>Média</small><b>${fmt(an.avg)}</b><i>${an.n} provas</i></div></div>` + lineChart([{ name: nm(l), pts: hist.map(r => ({ d: r.d, t: r.t })) }]) + histTable(hist) : '<p class="muted">Sem tempos nesta prova/piscina.</p>';
     h += '</div>';
+  } else if (tab === 'tac') {
+    h += tacTab(l);
   } else {
     const ms = {}; S.results.filter(r => r.l === l).forEach(r => { (ms[r.m] = ms[r.m] || []).push(r); });
     const ids = Object.keys(ms).sort((x, y) => ((S.meets[y] || {}).d1 || '').localeCompare((S.meets[x] || {}).d1 || ''));
