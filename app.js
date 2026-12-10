@@ -25,6 +25,17 @@ function save() {
   }, 250);
 }
 
+// ---------- Aspeto (Sistema / Claro / Escuro) ----------
+function applyTheme() {
+  const t = S.theme === 'light' || S.theme === 'dark' ? S.theme : 'system', r = document.documentElement;
+  if (t === 'system') delete r.dataset.theme; else r.dataset.theme = t;
+  try { localStorage.setItem('bancada_theme', t); } catch (e) {}
+  const dark = t === 'dark' || (t === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0b1220' : '#0b3a8c';
+}
+function setTheme(t) { S.theme = t; save(); applyTheme(); render(); }
+if (window.matchMedia) try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme()); } catch (e) {}
+
 // ---------- Utilitários ----------
 let view = 'home', sub = {}, showAll = false;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 3000); }
@@ -435,6 +446,7 @@ function vData() {
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
    <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro.</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo</button><button class="sm" onclick="openXlsx()">📊 Excel dos atletas</button></div>
+   <div class="card"><h3>Aspeto</h3><div class="chips">${[['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, n]) => `<button class="${(S.theme || 'system') === k ? 'on' : ''}" onclick="setTheme('${k}')">${n}</button>`).join('')}</div><p class="muted">«Sistema» segue a definição do telemóvel.</p></div>
    <div class="card"><h3>Ajuda</h3><button class="sm" onclick="tourStart()">❓ Ver o tour da app</button></div>
    <div class="card"><h3>Atualizar a app</h3><p class="muted">Se uma novidade não aparece, força a app a ir buscar a versão mais recente (precisa de internet). Os teus dados <b>não</b> são apagados.</p><button class="sm" onclick="appUpdate()">🔄 Atualizar agora</button> <span id="app-ver" class="muted"></span></div>
    <div class="card"><h3>Em memória</h3><p class="muted">${Object.keys(S.athletes).length} atletas · ${S.results.length} tempos · ${ms.length} competições</p>
@@ -575,4 +587,4 @@ function tick() { const now = Date.now(); document.querySelectorAll('.cd[data-t]
 setInterval(tick, 1000);
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 try { if (!AND && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
-loadState().then(() => { render(); if (window.tourAuto || typeof tourAuto === 'function') tourAuto(); });
+loadState().then(() => { applyTheme(); render(); if (window.tourAuto || typeof tourAuto === 'function') tourAuto(); });
