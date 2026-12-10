@@ -90,9 +90,12 @@ const hhmm = (ms) => { const d = new Date(ms); return String(d.getHours()).padSt
 const alarmLead = () => S.alarmMin == null ? 5 : S.alarmMin;
 function setDelta(v) { const p = prog(); if (!p) return; p.delta = Math.max(-240, Math.min(240, Math.round(+v) || 0)); save(); render(); }
 function nudgeDelta(d) { setDelta(deltaMin() + d); }
+let adjOpen = false;
 function deltaBox() {
-  const d = deltaMin();
-  return `<div class="card"><h3>⏱ Ajuste de horário</h3>
+  const d = deltaMin(), sm = d ? (d > 0 ? '+' : '−') + Math.abs(d) + ' min' : 'sem ajuste';
+  const head = `<button class="adjh" onclick="adjOpen=!adjOpen;render()"><b>⏱ Ajuste de horário</b><span>${sm} ${adjOpen ? '▴' : '▾'}</span></button>`;
+  if (!adjOpen) return `<div class="card adj">${head}</div>`;
+  return `<div class="card adj">${head}
    <p class="muted">Se a competição está adiantada (−) ou atrasada (+) face ao programa, indica aqui. Todas as horas e contagens passam a contar com isto.</p>
    <div class="chips"><button onclick="nudgeDelta(-5)">−5</button><button onclick="nudgeDelta(-1)">−1</button>
     <input type="number" inputmode="numeric" style="width:84px;text-align:center;font-size:18px" value="${d}" onchange="setDelta(this.value)"> <span class="muted">min</span>

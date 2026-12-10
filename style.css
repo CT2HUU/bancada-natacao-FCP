@@ -61,3 +61,4 @@ nav button.dot{position:relative}nav button.dot::after{content:'';position:absol
 .aw{display:flex;gap:6px;align-items:stretch;margin-bottom:8px}.aw .ai{margin-bottom:0;flex:1;min-width:0}.grip{display:flex;align-items:center;justify-content:center;min-width:48px;border-radius:12px;background:var(--bd);color:var(--mu);font-size:26px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.aw.drag{position:relative;z-index:5;box-shadow:0 8px 24px #0005;opacity:.95}.aw.drag .grip{cursor:grabbing;background:var(--ac);color:#fff}
 
 .meet a.nav{display:block;margin-top:10px;padding:11px;border-radius:10px;background:#1b5fd6;color:#fff;text-align:center;font-weight:600;text-decoration:none}
+.card.adj{padding:10px 14px}.adjh{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;padding:0;color:var(--tx);font:inherit;font-size:15px}.adjh span{color:var(--mu);font-size:14px}
