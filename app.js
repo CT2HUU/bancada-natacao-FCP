@@ -352,19 +352,45 @@ function vAthletes() {
    <div id="aord"></div></div>
    <div id="alist">${athList(athRows())}</div>`;
 }
-function moveFol(l, d) {
-  const i = S.follow.indexOf(l), j = i + d; if (i < 0 || j < 0 || j >= S.follow.length) return;
-  [S.follow[i], S.follow[j]] = [S.follow[j], S.follow[i]]; save(); renderList();
+// Arrastar para mudar a ordem dos seguidos (rato ou dedo, pela pega ⠿)
+let DRAG = null;
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest && e.target.closest('.grip'); if (!g) return;
+  const row = g.closest('.aw'), r = row.getBoundingClientRect();
+  DRAG = { row, grab: e.clientY - r.top, y: e.clientY, id: e.pointerId, timer: setInterval(dragScroll, 30) };
+  try { g.setPointerCapture(e.pointerId); } catch (_) {}
+  row.classList.add('drag'); e.preventDefault();
+});
+document.addEventListener('pointermove', e => { if (!DRAG || e.pointerId !== DRAG.id) return; DRAG.y = e.clientY; dragUpdate(); e.preventDefault(); }, { passive: false });
+function dragUpdate() {
+  const { row, grab, y } = DRAG, list = row.parentElement;
+  row.style.transform = 'none';
+  for (let guard = 0; guard < 40; guard++) { // troca de lugar com os vizinhos quando o centro do cartão passa o centro deles
+    const r = row.getBoundingClientRect(), c = y - grab + r.height / 2, prev = row.previousElementSibling, next = row.nextElementSibling;
+    const pc = prev && prev.classList.contains('aw') ? prev.getBoundingClientRect() : null, nc = next && next.classList.contains('aw') ? next.getBoundingClientRect() : null;
+    if (pc && c < pc.top + pc.height / 2) list.insertBefore(row, prev);
+    else if (nc && c > nc.top + nc.height / 2) list.insertBefore(next, row);
+    else break;
+  }
+  const r = row.getBoundingClientRect(); row.style.transform = `translateY(${y - grab - r.top}px)`;
 }
+function dragScroll() { if (!DRAG) return; const h = innerHeight; if (DRAG.y < 110) scrollBy(0, -12); else if (DRAG.y > h - 130) scrollBy(0, 12); else return; dragUpdate(); }
+function dragEnd(e) {
+  if (!DRAG || (e && e.pointerId !== DRAG.id)) return;
+  clearInterval(DRAG.timer); const row = DRAG.row; row.classList.remove('drag'); row.style.transform = ''; DRAG = null;
+  const order = [...document.querySelectorAll('#alist .aw')].map(x => x.dataset.l);
+  if (order.length === S.follow.length && order.join() !== S.follow.join()) { S.follow = order; save(); }
+}
+document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
 function sortFolAZ() { S.follow.sort((x, y) => nm(x).localeCompare(nm(y))); save(); renderList(); toast('Seguidos por ordem alfabética'); }
 function athList(L) {
   if (!L.length) return '<p class="muted">Sem atletas. Carrega o histórico ou os resultados de um torneio em «Dados».</p>';
   const mv = canReorder() && S.follow.length > 1;
-  return L.slice(0, 120).map(x => (mv ? '<div class="aw">' : '') + `<button class="ai" onclick="go('athp',{lic:'${x.a.lic}'})"><span><b>${isFol(x.a.lic) ? '★ ' : ''}${esc(nm(x.a.lic))}</b><br><small>${esc(x.a.club || '')}${yob(x.a.lic) ? ' · ' + yob(x.a.lic) : ''}${escOf(x.a.lic) ? ' · ' + escOf(x.a.lic) : ''}</small></span><small>${x.n} tempos</small></button>` + (mv ? `<div class="mv"><button onclick="moveFol('${x.a.lic}',-1)" aria-label="Subir">▲</button><button onclick="moveFol('${x.a.lic}',1)" aria-label="Descer">▼</button></div></div>` : '')).join('') + (L.length > 120 ? `<p class="muted c">A mostrar 120 de ${L.length}. Usa a pesquisa.</p>` : '');
+  return L.slice(0, 120).map(x => (mv ? `<div class="aw" data-l="${x.a.lic}">` : '') + `<button class="ai" onclick="go('athp',{lic:'${x.a.lic}'})"><span><b>${isFol(x.a.lic) ? '★ ' : ''}${esc(nm(x.a.lic))}</b><br><small>${esc(x.a.club || '')}${yob(x.a.lic) ? ' · ' + yob(x.a.lic) : ''}${escOf(x.a.lic) ? ' · ' + escOf(x.a.lic) : ''}</small></span><small>${x.n} tempos</small></button>` + (mv ? `<div class="grip" data-l="${x.a.lic}" aria-label="Arrastar para mudar a ordem">⠿</div></div>` : '')).join('') + (L.length > 120 ? `<p class="muted c">A mostrar 120 de ${L.length}. Usa a pesquisa.</p>` : '');
 }
 function renderList() { // atualiza só a lista (mantém o foco na caixa de pesquisa)
   $('#alist').innerHTML = athList(athRows());
-  const o = $('#aord'); if (o) o.innerHTML = canReorder() && S.follow.length > 1 ? '<p class="muted">Usa ▲ ▼ para mudar a ordem dos seguidos. Os novos vão para o fim.</p><button class="sm" onclick="sortFolAZ()">A–Z Ordenar por nome</button>' : '';
+  const o = $('#aord'); if (o) o.innerHTML = canReorder() && S.follow.length > 1 ? '<p class="muted">Arrasta a pega ⠿ para mudar a ordem dos seguidos. Os novos vão para o fim.</p><button class="sm" onclick="sortFolAZ()">A–Z Ordenar por nome</button>' : '';
 }
 function vAthPage() {
   const l = sub.lic, a = S.athletes[l]; if (!a) return '<p>Atleta não encontrado.</p>';
