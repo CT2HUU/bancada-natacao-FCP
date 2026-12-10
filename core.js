@@ -7,8 +7,10 @@ const Core = (() => {
   // ---------- Tempos ----------
   function parseTime(v) {
     if (v == null) return null;
-    let s = String(v).trim().replace(',', '.').replace(/\s/g, '');
+    let s = String(v).trim().replace(/[,;]/g, '.').replace(/\s/g, '');
     if (!s) return null;
+    // só dígitos (teclado numérico, como no cronómetro): 2593 → 25.93 · 25931 → 2:59.31 · 112584 → 11:25.84
+    if (/^\d{3,6}$/.test(s)) s = (s.length > 4 ? s.slice(0, -4) + ':' : '') + s.slice(-4, -2) + '.' + s.slice(-2);
     if ((s.match(/\./g) || []).length === 2) s = s.replace('.', ':');
     const m = /^(?:(\d{1,2}):)?(\d{1,2})\.(\d{1,2})$/.exec(s);
     if (!m) return null;

@@ -131,7 +131,7 @@ function vProva() {
   }
   if (other) h += `<p class="muted">Piscina ${poolName(pool === 'C' ? 'L' : 'C')}: melhor ${fmt(other.best)} (${dmy(other.bestAt.d)}).</p>`;
   h += tacBlock(e, pool);
-  h += `</div><div class="card"><h3>Tempo feito</h3><div class="inp"><input id="tin" inputmode="decimal" placeholder="ex.: 1:45.84 ou 28,31" value="${done ? fmt(done.t) : ''}" autocomplete="off"><button class="big" onclick="saveTime()">Guardar</button></div>`;
+  h += `</div><div class="card"><h3>Tempo feito</h3><div class="inp"><input id="tin" inputmode="decimal" oninput="tinPrev()" placeholder="ex.: 25931 = 2:59.31 · 2831 = 28.31" value="${done ? fmt(done.t) : ''}" autocomplete="off"><button class="big" onclick="saveTime()">Guardar</button></div><div id="tprev" class="muted" style="min-height:1.4em">Só números: os 2 últimos são as centésimas, os 2 antes os segundos, o resto os minutos. Também podes usar ponto ou vírgula.</div>`;
   if (done) {
     h += `<pre id="msg">${esc(msgText(e))}</pre><div class="btns"><button class="big wa" onclick="shareWA()">WhatsApp</button><button class="big" onclick="shareN()">Partilhar…</button><button class="sm" onclick="copyMsg()">Copiar</button><button class="sm" onclick="openExport('${e.lic}','${S.current}')">📋 Linha para o Excel</button><button class="sm danger" onclick="delTime()">Apagar</button></div>`;
   }
@@ -145,6 +145,7 @@ function ensureAthlete(e) {
   if (!S.athletes[e.lic]) S.athletes[e.lic] = { lic: e.lic, name: Core.titleCase(e.name), club: e.club, sex: e.sex === 'Femin.' ? 'F' : 'M' };
 }
 function meetIdOfProgram(p) { return Core.slug(p.name + ' ' + (p.d1 || '')); }
+function tinPrev() { const t = Core.parseTime($('#tin').value); $('#tprev').innerHTML = t ? '= <b>' + fmt(t) + '</b>' : ($('#tin').value ? 'Não percebi este tempo' : ''); }
 function saveTime() {
   const e = curE(), v = Core.parseTime($('#tin').value);
   if (!v) return toast('Tempo inválido. Exemplos: 28.31 · 28,31 · 1:45.84');
@@ -196,20 +197,20 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const nComps = l => new Set(S.results.filter(r => r.l === l).map(r => r.m)).size;
 function openXlsx() {
   if (AND) return toast('Esta opção precisa de internet: abre a app pelo endereço no Chrome.');
-  XL.sel = S.follow.filter(l => S.athletes[l] && nComps(l)).slice();
+  XL.sel = []; XL.q = '';
   $('#modal').innerHTML = `<div class="card"><h2>📊 Excel dos atletas</h2>
    <p class="muted">Cria um ficheiro Excel com os separadores de cada atleta (Registo, Resumo e Bancada), já preenchido com os tempos que a app tem, e partilha-o por WhatsApp, e-mail, OneDrive, Google Drive…</p>
-   <div id="xl-sel"></div><label>Juntar outro atleta<input id="xl-q" oninput="xlSug()" placeholder="escreve o nome…" autocomplete="off"></label><div id="xl-sug"></div>
+   <div id="xl-sel"></div><label>Procurar atleta<input id="xl-q" oninput="xlSug()" placeholder="escreve o nome…" autocomplete="off"></label><div id="xl-sug"></div>
    <p class="muted">O Excel calcula o resumo e o TAC ao abrir (em pré-visualizações do WhatsApp ou do Drive pode aparecer em branco: abre no Excel ou no Google Sheets). Desclassificações, estafetas e parciais não vêm da app: acrescenta-os no Excel.</p>
    <div class="btns"><button class="big wa" onclick="xlGo(true)">📤 Gerar e partilhar</button><button class="big" onclick="xlGo(false)">⬇ Descarregar</button><button class="sm" onclick="exClose()">Fechar</button></div></div>`;
-  $('#modal').classList.add('on'); xlRender();
+  $('#modal').classList.add('on'); xlRender(); xlSug();
 }
 function xlRender() {
-  $('#xl-sel').innerHTML = XL.sel.length ? XL.sel.map(l => `<div class="row" style="cursor:default"><div class="rb"><b>${esc(nm(l))}</b><br><span>${esc((S.athletes[l] || {}).club || '')} · ${nComps(l)} competições</span></div><button class="sm danger" onclick="XL.sel=XL.sel.filter(x=>x!=='${l}');xlRender()">✕</button></div>`).join('') : '<p class="muted">Ainda não escolheste nenhum atleta.</p>';
+  $('#xl-sel').innerHTML = XL.sel.length ? XL.sel.map(l => `<div class="row" style="cursor:default"><div class="rb"><b>${esc(nm(l))}</b><br><span>${esc((S.athletes[l] || {}).club || '')} · ${nComps(l)} competições</span></div><button class="sm danger" onclick="XL.sel=XL.sel.filter(x=>x!=='${l}');xlRender()">✕</button></div>`).join('') : '<p class="muted">Escolhe abaixo os atletas que queres no Excel.</p>';
 }
 function xlSug() {
-  const q = Core.norm($('#xl-q').value); if (q.length < 2) { $('#xl-sug').innerHTML = ''; return; }
-  const L = Object.values(S.athletes).filter(a => !XL.sel.includes(a.lic) && Core.norm(a.name + ' ' + (a.disp || '')).includes(q) && nComps(a.lic)).sort((x, y) => (isFol(y.lic) - isFol(x.lic)) || nm(x.lic).localeCompare(nm(y.lic))).slice(0, 8);
+  const q = Core.norm($('#xl-q').value);
+  const L = Object.values(S.athletes).filter(a => !XL.sel.includes(a.lic) && (q.length < 2 ? isFol(a.lic) : Core.norm(a.name + ' ' + (a.disp || '')).includes(q)) && nComps(a.lic)).sort((x, y) => (isFol(y.lic) - isFol(x.lic)) || nm(x.lic).localeCompare(nm(y.lic))).slice(0, q.length < 2 ? 12 : 8);
   $('#xl-sug').innerHTML = L.map(a => `<button class="sm" onclick="XL.sel.push('${a.lic}');$('#xl-q').value='';$('#xl-sug').innerHTML='';xlRender()">+ ${esc(nm(a.lic))} <span class="muted">${esc(a.club || '')}${a.birth ? ' · ' + a.birth.slice(0, 4) : ''}</span></button>`).join('') || '<p class="muted">Nenhum atleta com tempos encontrado.</p>';
 }
 async function xlGo(share) {
