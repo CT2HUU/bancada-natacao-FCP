@@ -272,6 +272,56 @@ const Core = (() => {
     return arr;
   }
   const dmy = d => d ? d.split('-').reverse().join('/') : '';
+
+  // ---------- Pacotes por época (dados/epocas/*.json) ----------
+  // Formato compacto: tabelas de clubes/provas/escalões/competições e linhas em arrays.
+  // athletes: [lic, nome, anoNasc, sexo, clube#]  results: [atleta#, data, prova#, piscina, cs, competição#, lugar, lugarGeral, pontos, escalão#]
+  const isOfficial = r => r.src !== 'manual' && r.src !== 'seed';
+  function buildPacks(S, updated) {
+    const by = {};
+    S.results.filter(isOfficial).forEach(r => { (by[season(r.d)] = by[season(r.d)] || []).push(r); });
+    const out = {};
+    Object.keys(by).sort().forEach(sea => {
+      const rs = by[sea].slice().sort((a, b) => a.d.localeCompare(b.d) || a.m.localeCompare(b.m) || a.l.localeCompare(b.l) || a.k.localeCompare(b.k) || a.c.localeCompare(b.c));
+      const tab = () => { const l = [], m = new Map(); return { l, id: v => { if (v == null || v === '') return null; if (!m.has(v)) { m.set(v, l.length); l.push(v); } return m.get(v); } }; };
+      const clubs = tab(), keys = tab(), cats = tab(), meets = tab(), aths = tab();
+      const athRows = [];
+      const rows = rs.map(r => {
+        const ai = aths.id(r.l);
+        if (ai === athRows.length) { const a = S.athletes[r.l] || { name: r.l }; athRows.push([r.l, a.name, a.birth ? +a.birth.slice(0, 4) : null, a.sex || null, clubs.id(a.club)]); }
+        const row = [ai, r.d, keys.id(r.k), r.c, r.t, meets.id(r.m), r.p || null, r.pg || null, r.pt || null, cats.id(r.cat)];
+        while (row.length > 6 && row[row.length - 1] == null) row.pop();
+        return row;
+      });
+      out[sea] = { v: 1, kind: 'epoca', season: sea, updated,
+        clubs: clubs.l, keys: keys.l, cats: cats.l,
+        meets: meets.l.map(id => { const m = S.meets[id] || {}; return { id, n: m.name || id, c: m.city || m.place || '', d1: m.d1 || '', d2: m.d2 || m.d1 || '', p: m.course || 'C' }; }),
+        athletes: athRows, results: rows };
+    });
+    return out;
+  }
+  // junta um pacote ao estado local: o que já existe no telemóvel não é alterado (só se completa)
+  function mergePack(S, p) {
+    let addA = 0, addR = 0;
+    p.meets.forEach(m => { S.meets[m.id] = Object.assign({ name: m.n, city: m.c, place: m.c, d1: m.d1, d2: m.d2, course: m.p }, S.meets[m.id] || {}); });
+    const lic = p.athletes.map(([l, name, by, sex, ci]) => {
+      const ex = S.athletes[l];
+      if (!ex) { S.athletes[l] = { lic: l, name, birth: by ? String(by) : '', sex: sex || '', club: ci == null ? '' : p.clubs[ci] }; addA++; }
+      else { if (!ex.birth && by) ex.birth = String(by); if (!ex.sex && sex) ex.sex = sex; if (!ex.club && ci != null) ex.club = p.clubs[ci]; }
+      return l;
+    });
+    const known = new Map(S.results.map((r, i) => [resKeyOf(r), i]));
+    for (const r of p.results) {
+      const n = { l: lic[r[0]], d: r[1], k: p.keys[r[2]], c: r[3], t: r[4], m: p.meets[r[5]].id, src: 'pack', p: r[6] || null, pg: r[7] || null, pt: r[8] || null, cat: r[9] == null ? null : p.cats[r[9]] };
+      const k = resKeyOf(n);
+      if (known.has(k)) {
+        const old = S.results[known.get(k)];
+        if (old.src === 'manual' || old.src === 'seed') S.results[known.get(k)] = Object.assign({}, { p: old.p, pg: old.pg, cat: old.cat }, n, { p: n.p || old.p, pg: n.pg || old.pg, cat: n.cat || old.cat });
+        else for (const f of ['p', 'pg', 'pt', 'cat']) if (n[f] && !old[f]) old[f] = n[f];
+      } else { S.results.push(n); known.set(k, S.results.length - 1); addR++; }
+    }
+    return { addA, addR };
+  }
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
   const diaSemana = d => DIAS[new Date(Date.UTC(...d.split('-').map((n, i) => i === 1 ? n - 1 : +n))).getUTCDay()];
@@ -312,6 +362,6 @@ const Core = (() => {
     return t;
   }
 
-  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue };
+  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue, buildPacks, mergePack };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

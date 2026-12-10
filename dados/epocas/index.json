@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "epocas": [
+  {
+   "season": "2026/2027",
+   "file": "2026-2027.json",
+   "athletes": 238,
+   "results": 1659,
+   "meets": 2,
+   "bytes": 89995,
+   "updated": "2026-12-10"
+  },
+  {
+   "season": "2025/2026",
+   "file": "2025-2026.json",
+   "athletes": 300,
+   "results": 3687,
+   "meets": 5,
+   "bytes": 186473,
+   "updated": "2026-12-10"
+  }
+ ]
+}

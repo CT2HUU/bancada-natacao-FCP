@@ -189,6 +189,38 @@ function invGen() {
 function invWA() { const t = $('#iv-txt').value; if (AND) return AND.whatsapp(t); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }
 function invShare() { const t = $('#iv-txt').value; if (AND) return AND.share(t); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t); }
 
+// ---------- Épocas anteriores (pacotes publicados no GitHub) ----------
+const PACK_DIR = 'dados/epocas/';
+let PK = [];
+async function openPacks() {
+  if (AND) return toast('Esta opção precisa de internet: abre a app pelo endereço no Chrome.');
+  $('#modal').innerHTML = '<div class="card"><h2>📚 Tempos de épocas anteriores</h2><p class="muted">A carregar a lista…</p><div class="btns"><button class="sm" onclick="exClose()">Fechar</button></div></div>';
+  $('#modal').classList.add('on');
+  try { const r = await fetch(PACK_DIR + 'index.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); PK = (await r.json()).epocas || []; packsRender(); }
+  catch (e) { $('#modal').innerHTML = '<div class="card"><h2>📚 Tempos de épocas anteriores</h2><p class="bad">Não consegui obter a lista. Precisas de internet e de abrir a app pelo endereço do navegador.</p><div class="btns"><button class="sm" onclick="exClose()">Fechar</button></div></div>'; }
+}
+function packsRender() {
+  S.packs = S.packs || {};
+  const cur = Core.season(new Date().toISOString().slice(0, 10)), st = e => !S.packs[e.season] ? 'new' : S.packs[e.season].updated === e.updated ? 'ok' : 'upd';
+  const pend = PK.filter(e => st(e) !== 'ok');
+  $('#modal').innerHTML = `<div class="card"><h2>📚 Tempos de épocas anteriores</h2>
+   <p class="muted">Resultados oficiais da ANNP já tratados, época a época. Os tempos juntam-se ao que já tens; nada é apagado nem duplicado.</p>
+   ${PK.length ? PK.map(e => { const s = st(e); return `<div class="row" style="cursor:default"><div class="rb"><b>${esc(e.season)}</b>${e.season === cur ? ' <span class="muted">(em curso)</span>' : ''}<br><span>${e.results.toLocaleString('pt-PT')} tempos · ${e.athletes} atletas · ${e.meets} competições · ${Math.round(e.bytes / 1024)} KB</span></div>
+     ${s === 'ok' ? '<div class="rr">✓</div>' : `<button class="sm" onclick="packImport('${e.season}')">${s === 'upd' ? 'Atualizar' : 'Importar'}</button>`}</div>`; }).join('') : '<p class="muted">Ainda não há épocas publicadas.</p>'}
+   <div class="btns">${pend.length > 1 ? '<button class="big" onclick="packImport()">Importar todas</button>' : ''}<button class="sm" onclick="exClose()">Fechar</button></div></div>`;
+}
+async function packImport(season) {
+  const L = season ? PK.filter(e => e.season === season) : PK.filter(e => !S.packs[e.season] || S.packs[e.season].updated !== e.updated);
+  busy(true, 'A importar…'); let addR = 0, addA = 0;
+  try {
+    for (const e of L) {
+      const r = await fetch(PACK_DIR + e.file, { cache: 'no-cache' }); if (!r.ok) throw new Error('Não consegui descarregar ' + e.season);
+      const m = Core.mergePack(S, await r.json()); addR += m.addR; addA += m.addA; S.packs[e.season] = { updated: e.updated };
+    }
+    pruneMeets(); save(); busy(false); packsRender(); render(); toast(`${addR.toLocaleString('pt-PT')} tempos novos e ${addA} atletas novos ✓`);
+  } catch (e) { busy(false); save(); packsRender(); toast(e.message || 'Erro ao importar'); }
+}
+
 // ---------- Atletas ----------
 function vAthletes() {
   const q = Core.norm(sub.q || ''), f = sub.f || 'fol';
@@ -305,6 +337,7 @@ function vData() {
    <button class="big" onclick="$('#f-prog').click()">📄 Programa da competição (PDF)</button>
    <button class="big" onclick="$('#f-res').click()">📊 Resultados (LXF, LEF ou PDF)</button>
    <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (JSON)</button>
+   <button class="big wa" onclick="openPacks()">📚 Tempos de épocas anteriores</button>
    <p class="muted">Programa: para o dia da prova. Resultados: ficheiro LXF (o mais completo) ou PDF de resultados; traz todos os nadadores. Podes escolher vários ficheiros de uma vez.</p></div>
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
@@ -394,6 +427,7 @@ async function importJson(file) {
       Object.assign(S.meets, j.meets || {});
       (j.follow || []).forEach(l => { if (!S.follow.includes(l)) S.follow.push(l); });
       if (j.programs) Object.assign(S.programs, j.programs); if (j.current && !S.current && S.programs[j.current]) S.current = j.current;
+      if (j.packs) S.packs = Object.assign({}, j.packs, S.packs || {});
       if (j.addrs) S.addrs = Object.assign({}, j.addrs, S.addrs || {});
       toast(`${add} tempos acrescentados ✓`);
     } else throw new Error('formato');

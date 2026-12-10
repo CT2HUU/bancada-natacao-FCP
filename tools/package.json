@@ -1,0 +1,3 @@
+{ "name": "bancada-tools", "private": true, "type": "module",
+  "description": "Conversor de resultados (LEF/LXF/PDF) para pacotes por época",
+  "dependencies": { "@xmldom/xmldom": "^0.8.10", "pdfjs-dist": "3.11.174" } }

@@ -21,7 +21,7 @@ Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o reve
 
 ### Passo a passo
 
-1. **Carregar os dados.** Em **Dados** carregas tudo o que a app usa: o **histórico** (ficheiro JSON, só uma vez), os **resultados** de torneios (LXF ou PDF; entram todos os nadadores) e o **programa** da competição (PDF) para o dia da prova. Podes escolher vários ficheiros de uma vez.
+1. **Carregar os dados.** Em **Dados** carregas tudo o que a app usa: o **histórico** (ficheiro JSON, só uma vez), os **resultados** de torneios (LXF ou PDF; entram todos os nadadores), os **tempos de épocas anteriores** (um toque, ver abaixo) e o **programa** da competição (PDF) para o dia da prova. Podes escolher vários ficheiros de uma vez.
 
    ![Carregar os dados](docs/tour/02.png)
 
@@ -57,6 +57,21 @@ Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o reve
 
    ![Cópia de segurança](docs/tour/10.png)
 
+## Tempos de épocas anteriores
+
+Em **Dados → 📚 Tempos de épocas anteriores** aparece a lista de épocas já publicadas (2025/2026, 2026/2027, …). Tocas em **Importar** (ou **Importar todas**) e os resultados oficiais da ANNP dessa época juntam-se ao teu histórico: o que já tens não é apagado nem duplicado. Quando uma época é atualizada, aparece o botão **Atualizar**. Precisa de internet só nesse momento.
+
+Os pacotes estão em [`dados/epocas/`](dados/epocas/) (cerca de 20 a 40 KB cada, comprimidos). Têm só o necessário: nome, ano de nascimento, clube, licença e os tempos das provas, a partir dos resultados oficiais publicados em [provas.annp.pt](https://provas.annp.pt).
+
+### Acrescentar mais épocas (quem mantém o repositório)
+
+```bash
+cd tools && npm install
+node make_packs.mjs ficheiro1.lef ficheiro2.lxf resultados.pdf   # aceita LEF, LXF e PDF de resultados
+```
+
+O conversor junta os ficheiros novos aos pacotes que já existem, separa por época (de setembro a agosto), reescreve `dados/epocas/*.json` e atualiza o `index.json`. Depois é só fazer commit e push.
+
 ## Formatos aceites
 
 | Ficheiro | Para quê |
@@ -68,4 +83,4 @@ Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o reve
 
 ## Para programadores
 
-HTML/JS simples, sem build. `core.js` (leitura de ficheiros e lógica), `app.js` (interface), `tour.js` (tour guiado), `sw.js` (offline), `lib/` (pdf.js e JSZip). Para testar localmente: `python3 -m http.server` na pasta e abrir `http://localhost:8000`.
+HTML/JS simples, sem build. `core.js` (leitura de ficheiros e lógica), `app.js` (interface), `tour.js` (tour guiado), `sw.js` (offline), `lib/` (pdf.js e JSZip), `dados/epocas/` (pacotes por época) e `tools/` (conversor de resultados em pacotes). Para testar localmente: `python3 -m http.server` na pasta e abrir `http://localhost:8000`.
