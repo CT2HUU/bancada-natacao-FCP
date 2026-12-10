@@ -78,6 +78,7 @@ function render() {
   $('#main').innerHTML = (R[view] || vHome)();
   tick();
   if (view === 'data') appVer();
+  if (view === 'ath') renderList();
 }
 
 // ---------- Início: contagem decrescente ----------
@@ -334,24 +335,36 @@ async function packImport(season) {
 }
 
 // ---------- Atletas ----------
-function vAthletes() {
+function athRows() {
   const q = Core.norm(sub.q || ''), f = sub.f || 'fol';
   const arr = Object.values(S.athletes).map(a => ({ a, n: S.results.filter(r => r.l === a.lic).length }));
   let L = arr.filter(x => f === 'all' || (f === 'fcp' && Core.isFCP(x.a.club)) || (f === 'fol' && isFol(x.a.lic)));
   if (q) L = arr.filter(x => Core.norm(x.a.name + ' ' + (x.a.disp || '') + ' ' + x.a.lic).includes(q));
-  L.sort((x, y) => (isFol(y.a.lic) - isFol(x.a.lic)) || nm(x.a.lic).localeCompare(nm(y.a.lic)));
-  return `<div class="card"><h2>Atletas</h2><input id="q" placeholder="Procurar nome ou licença…" value="${esc(sub.q || '')}" oninput="sub.q=this.value;renderList()" autocomplete="off">
-   <div class="chips"><button class="${f === 'fol' ? 'on' : ''}" onclick="sub.f='fol';render()">Seguidos</button><button class="${f === 'fcp' ? 'on' : ''}" onclick="sub.f='fcp';render()">FC Porto</button><button class="${f === 'all' ? 'on' : ''}" onclick="sub.f='all';render()">Todos</button></div></div>
-   <div id="alist">${athList(L)}</div>`;
+  // seguidos primeiro, pela ordem que escolheste (os novos vão para o fim); os outros por ordem alfabética
+  L.sort((x, y) => { const ix = S.follow.indexOf(x.a.lic), iy = S.follow.indexOf(y.a.lic); return ix >= 0 && iy >= 0 ? ix - iy : (iy >= 0) - (ix >= 0) || nm(x.a.lic).localeCompare(nm(y.a.lic)); });
+  return L;
 }
+const canReorder = () => (sub.f || 'fol') === 'fol' && !sub.q;
+function vAthletes() {
+  const f = sub.f || 'fol';
+  return `<div class="card"><h2>Atletas</h2><input id="q" placeholder="Procurar nome ou licença…" value="${esc(sub.q || '')}" oninput="sub.q=this.value;renderList()" autocomplete="off">
+   <div class="chips"><button class="${f === 'fol' ? 'on' : ''}" onclick="sub.f='fol';render()">Seguidos</button><button class="${f === 'fcp' ? 'on' : ''}" onclick="sub.f='fcp';render()">FC Porto</button><button class="${f === 'all' ? 'on' : ''}" onclick="sub.f='all';render()">Todos</button></div>
+   <div id="aord"></div></div>
+   <div id="alist">${athList(athRows())}</div>`;
+}
+function moveFol(l, d) {
+  const i = S.follow.indexOf(l), j = i + d; if (i < 0 || j < 0 || j >= S.follow.length) return;
+  [S.follow[i], S.follow[j]] = [S.follow[j], S.follow[i]]; save(); renderList();
+}
+function sortFolAZ() { S.follow.sort((x, y) => nm(x).localeCompare(nm(y))); save(); renderList(); toast('Seguidos por ordem alfabética'); }
 function athList(L) {
   if (!L.length) return '<p class="muted">Sem atletas. Carrega o histórico ou os resultados de um torneio em «Dados».</p>';
-  return L.slice(0, 120).map(x => `<button class="ai" onclick="go('athp',{lic:'${x.a.lic}'})"><span><b>${isFol(x.a.lic) ? '★ ' : ''}${esc(nm(x.a.lic))}</b><br><small>${esc(x.a.club || '')}${yob(x.a.lic) ? ' · ' + yob(x.a.lic) : ''}${escOf(x.a.lic) ? ' · ' + escOf(x.a.lic) : ''}</small></span><small>${x.n} tempos</small></button>`).join('') + (L.length > 120 ? `<p class="muted c">A mostrar 120 de ${L.length}. Usa a pesquisa.</p>` : '');
+  const mv = canReorder() && S.follow.length > 1;
+  return L.slice(0, 120).map(x => (mv ? '<div class="aw">' : '') + `<button class="ai" onclick="go('athp',{lic:'${x.a.lic}'})"><span><b>${isFol(x.a.lic) ? '★ ' : ''}${esc(nm(x.a.lic))}</b><br><small>${esc(x.a.club || '')}${yob(x.a.lic) ? ' · ' + yob(x.a.lic) : ''}${escOf(x.a.lic) ? ' · ' + escOf(x.a.lic) : ''}</small></span><small>${x.n} tempos</small></button>` + (mv ? `<div class="mv"><button onclick="moveFol('${x.a.lic}',-1)" aria-label="Subir">▲</button><button onclick="moveFol('${x.a.lic}',1)" aria-label="Descer">▼</button></div></div>` : '')).join('') + (L.length > 120 ? `<p class="muted c">A mostrar 120 de ${L.length}. Usa a pesquisa.</p>` : '');
 }
 function renderList() { // atualiza só a lista (mantém o foco na caixa de pesquisa)
-  const q = Core.norm(sub.q || ''), arr = Object.values(S.athletes).map(a => ({ a, n: S.results.filter(r => r.l === a.lic).length }));
-  const L = (q ? arr.filter(x => Core.norm(x.a.name + ' ' + (x.a.disp || '') + ' ' + x.a.lic).includes(q)) : arr.filter(x => (sub.f || 'fol') === 'all' || ((sub.f || 'fol') === 'fcp' && Core.isFCP(x.a.club)) || ((sub.f || 'fol') === 'fol' && isFol(x.a.lic)))).sort((x, y) => (isFol(y.a.lic) - isFol(x.a.lic)) || nm(x.a.lic).localeCompare(nm(y.a.lic)));
-  $('#alist').innerHTML = athList(L);
+  $('#alist').innerHTML = athList(athRows());
+  const o = $('#aord'); if (o) o.innerHTML = canReorder() && S.follow.length > 1 ? '<p class="muted">Usa ▲ ▼ para mudar a ordem dos seguidos. Os novos vão para o fim.</p><button class="sm" onclick="sortFolAZ()">A–Z Ordenar por nome</button>' : '';
 }
 function vAthPage() {
   const l = sub.lic, a = S.athletes[l]; if (!a) return '<p>Atleta não encontrado.</p>';

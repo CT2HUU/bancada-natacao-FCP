@@ -58,3 +58,4 @@ header{display:flex;align-items:center;justify-content:space-between}#help{backg
 @media(max-width:390px){.tabs button{font-size:12px;letter-spacing:-.2px}}
 
 nav button.dot{position:relative}nav button.dot::after{content:'';position:absolute;top:6px;left:calc(50% + 8px);width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid var(--cd)}
+.aw{display:flex;gap:6px;align-items:stretch;margin-bottom:8px}.aw .ai{margin-bottom:0;flex:1;min-width:0}.mv{display:flex;flex-direction:column;gap:4px}.mv button{flex:1;min-width:44px;border-radius:10px;background:var(--bd);color:var(--tx);font-size:14px}
