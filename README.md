@@ -80,6 +80,8 @@ cd tools && npm install
 node make_packs.mjs ficheiro1.lef ficheiro2.lxf resultados.pdf   # aceita LEF, LXF e PDF de resultados
 ```
 
+As provas combinadas dos escalões mais novos (por exemplo, 25 Costas + 25 Bruços) ficam como «25+25 costas-bruços» e aparecem no fim da lista de provas. Se o PDF não indicar a piscina, usa `--course=C` (curta) ou `--course=L` (longa).
+
 O conversor junta os ficheiros novos aos pacotes que já existem, separa por época (de setembro a agosto), reescreve `dados/epocas/*.json` e atualiza o `index.json`. Depois é só fazer commit e push.
 
 ## Formatos aceites

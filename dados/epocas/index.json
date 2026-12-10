@@ -13,10 +13,10 @@
   {
    "season": "2025/2026",
    "file": "2025-2026.json",
-   "athletes": 300,
-   "results": 3687,
-   "meets": 5,
-   "bytes": 186403,
+   "athletes": 369,
+   "results": 3756,
+   "meets": 6,
+   "bytes": 193191,
    "updated": "2026-12-10"
   },
   {
@@ -31,10 +31,10 @@
   {
    "season": "2022/2023",
    "file": "2022-2023.json",
-   "athletes": 192,
-   "results": 351,
-   "meets": 1,
-   "bytes": 25690,
+   "athletes": 280,
+   "results": 687,
+   "meets": 2,
+   "bytes": 46049,
    "updated": "2026-12-10"
   }
  ]

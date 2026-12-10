@@ -37,8 +37,17 @@ const Core = (() => {
   const lenexTime = s => { const m = /^(\d+):(\d\d):(\d\d)\.(\d\d)/.exec(s || ''); return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 100 + +m[4] : null; };
 
   // ---------- Provas ----------
-  const STROKE = { livres: 'livres', free: 'livres', costas: 'costas', back: 'costas', 'bruços': 'bruços', brucos: 'bruços', breast: 'bruços', mariposa: 'mariposa', fly: 'mariposa', estilos: 'estilos', misto: 'estilos', medley: 'estilos' };
+  const STROKE = { livres: 'livres', crol: 'livres', free: 'livres', costas: 'costas', back: 'costas', 'bruços': 'bruços', brucos: 'bruços', breast: 'bruços', mariposa: 'mariposa', fly: 'mariposa', estilos: 'estilos', misto: 'estilos', medley: 'estilos' };
   const evKey = (dist, stroke) => `${dist} ${STROKE[norm(stroke)] || norm(stroke)}`;
+  // linha "Prova N  Masc., 25m Costas  [categoria]" ou combinada "Prova N Femin., 25 Costas + 25 Bruços ..." → {no, sex, key, cat}
+  const reEvStd = /^\s*Prova\s+(\d+)\s*,?\s*(Masc\.|Femin\.|Misto)\s*,?\s+(\d+)\s*m\s+(\S+)\s*(.*)$/i;
+  const reEvCombo = /^\s*Prova\s+(\d+)\s*,?\s*(Masc\.|Femin\.|Misto)\s*,?\s+(\d+)\s*m?\s+(\S+)\s*\+\s*(\d+)\s*m?\s+(\S+)\s*(.*)$/i;
+  function parseEvLine(l) {
+    let m = reEvCombo.exec(l);
+    if (m) return { no: +m[1], sex: m[2], key: `${m[3]}+${m[5]} ${STROKE[norm(m[4])] || norm(m[4])}-${STROKE[norm(m[6])] || norm(m[6])}`, cat: (m[7] || '').trim() };
+    m = reEvStd.exec(l);
+    return m ? { no: +m[1], sex: m[2], key: evKey(m[3], m[4]), cat: (m[5] || '').trim() } : null;
+  }
   const EXCEL_EVENTS = ['25 livres', '50 livres', '100 livres', '200 livres', '400 livres', '800 livres', '1500 livres', '25 costas', '50 costas', '100 costas', '200 costas', '25 bruços', '50 bruços', '100 bruços', '200 bruços', '25 mariposa', '50 mariposa', '100 mariposa', '200 mariposa', '100 estilos', '200 estilos', '400 estilos'];
   const evOrder = k => { const i = EXCEL_EVENTS.indexOf(k); return i < 0 ? 99 : i; };
   const isFCP = club => { const c = norm(club); return c === 'porto' || c === 'fc porto' || c === 'fcp' || c === 'futebol clube do porto'; };
@@ -57,11 +66,11 @@ const Core = (() => {
     for (const raw of lines) {
       const l = raw.trim(); if (!l) continue;
       if (/^Prova\s+\d+/i.test(l)) {
-        m = reEv.exec(l);
+        m = parseEvLine(l);
         if (m) {
-          const no = +m[1];
-          if (!cur || cur.no !== no) cur = events[no] || (events[no] = { no, sex: m[2], key: evKey(m[3], m[4]), cat: (m[5] || '').trim(), date: cur && cur.date });
-          else if (m[5] && !cur.cat) cur.cat = m[5].trim();
+          const no = m.no;
+          if (!cur || cur.no !== no) cur = events[no] || (events[no] = { no, sex: m.sex, key: m.key, cat: m.cat, date: cur && cur.date });
+          else if (m.cat && !cur.cat) cur.cat = m.cat;
         } else cur = null;
         heat = null; continue;
       }
@@ -104,11 +113,11 @@ const Core = (() => {
     for (const raw of lines) {
       const l = raw.trim(); if (!l) continue;
       if (/^Prova\s+\d+/i.test(l)) {
-        m = reEv.exec(l);
+        m = parseEvLine(l);
         if (m) {
-          const no = +m[1];
-          if (!cur || cur.no !== no) cur = evs[no] || (evs[no] = { no, sex: m[2], key: evKey(m[3], m[4]), cat: (m[5] || '').trim(), date: null, course: null });
-          if (!cat || (m[5] || '').trim()) cat = (m[5] || '').trim() || cat;
+          const no = m.no;
+          if (!cur || cur.no !== no) cur = evs[no] || (evs[no] = { no, sex: m.sex, key: m.key, cat: m.cat, date: null, course: null });
+          if (!cat || m.cat) cat = m.cat || cat;
         } else cur = null;
         continue;
       }
