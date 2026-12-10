@@ -634,16 +634,16 @@ async function importJson(file) {
     const j = JSON.parse(await file.text());
     if (j.kind === 'historico' || (j.athletes && Array.isArray(j.results))) {  // histórico (lista) ou cópia de segurança exportada (objeto)
       const ath = {}; (Array.isArray(j.athletes) ? j.athletes : Object.values(j.athletes)).forEach(a => ath[a.lic] = a);
-      const known = new Set(S.results.map(Core.resKeyOf)); let add = 0;
+      const known = new Set(S.results.map(Core.resKeyOf)); let add = 0, addD = 0;
       Object.values(ath).forEach(a => { S.athletes[a.lic] = Object.assign({}, S.athletes[a.lic] || {}, a); });
       for (const r of (j.results || [])) { const k = Core.resKeyOf(r); if (!known.has(k)) { S.results.push(r); known.add(k); add++; } }
-      S.dsq = S.dsq || []; { const dk = x => `${x.l}|${x.d}|${x.k}|${x.c}`, kn = new Set(S.dsq.map(dk)); for (const x of (j.dsq || [])) if (!kn.has(dk(x))) { S.dsq.push(x); kn.add(dk(x)); } }
+      S.dsq = S.dsq || []; { const dk = x => `${x.l}|${x.d}|${x.k}|${x.c}`, kn = new Set(S.dsq.map(dk)); for (const x of (j.dsq || [])) { if (!kn.has(dk(x))) { S.dsq.push(x); kn.add(dk(x)); addD++; } else { const o = S.dsq.find(y => dk(y) === dk(x)); if (o && !o.why && x.why) { o.why = x.why; addD++; } } } }
       Object.assign(S.meets, j.meets || {});
       (j.follow || []).forEach(l => { if (!S.follow.includes(l)) S.follow.push(l); });
       if (j.programs) Object.assign(S.programs, j.programs); if (j.current && !S.current && S.programs[j.current]) S.current = j.current;
       if (j.packs) S.packs = Object.assign({}, j.packs, S.packs || {});
       if (j.addrs) S.addrs = Object.assign({}, j.addrs, S.addrs || {});
-      toast(`${add} tempos acrescentados ✓`);
+      toast(`${add} tempos${addD ? ' e ' + addD + ' desclassificações' : ''} acrescentados ✓`);
     } else throw new Error('formato');
     pruneMeets(); save(); render();
   } catch (e) { toast(e instanceof SyntaxError ? 'Ficheiro inválido: não é um ficheiro JSON' : e.message === 'formato' ? 'Ficheiro não reconhecido: não é um histórico nem uma cópia de segurança da Bancada' : 'Erro ao importar: ' + e.message); }
