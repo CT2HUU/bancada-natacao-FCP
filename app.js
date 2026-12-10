@@ -206,12 +206,17 @@ function dsqRows(list, noKey) {
     return `<div class="dq"><b>${noKey ? dmy(x.d) : esc(x.k)}</b> <span class="muted">${noKey ? '' : '· ' + dmy(x.d)} · piscina ${x.c === 'L' ? '50 m' : '25 m'}${m ? ' · ' + esc(m.name) : ''}</span><br>${w ? esc(w) : '<span class="muted">Motivo não disponível (só vem nos ficheiros LXF/LEF).</span>'}</div>`; }).join('');
 }
 function dsqCard(lic) {
-  const l = dsqOf(lic); if (!l.length) return '';
-  return `<div class="card"><h3>⚠️ Desclassificações (${l.length})</h3>${dsqRows(l)}</div>`;
+  const B = Core.bests(S, lic), l = dsqOf(lic).filter(x => !B[x.k] || !B[x.k][x.c]); if (!l.length) return '';
+  return `<div class="card"><h3>⚠️ Desclassificações sem tempo registado (${l.length})</h3>${dsqRows(l)}</div>`;
 }
-function histTable(list) {
-  const L = list.slice().reverse();
-  return `<div class="tw"><table>${L.map((x, i) => { const p = L[i + 1], d = p ? x.t - p.t : null; const mt = S.meets[x.m]; return `<tr><td>${dmy(x.d)}</td><td class="c">${fmt(x.t)}</td><td class="${d == null ? '' : d < 0 ? 'ok' : d > 0 ? 'bad' : ''}">${d == null ? '' : (d < 0 ? '▲ ' : d > 0 ? '▼ ' : '= ') + fmtSec(d)}</td><td class="s">${esc(mt ? mt.name : '')}</td></tr>`; }).join('')}</table></div>`;
+function histTable(list, dsq) {
+  const L = list.slice().reverse(), D = (dsq || []).slice();
+  const items = L.map((x, i) => ({ x, p: L[i + 1] })).concat(D.map(x => ({ x, dq: 1 }))).sort((a, b) => b.x.d.localeCompare(a.x.d) || (a.dq ? 1 : 0) - (b.dq ? 1 : 0));
+  return `<div class="tw"><table>${items.map(({ x, p, dq }) => {
+    const mt = S.meets[x.m], mn = esc(mt ? mt.name : '');
+    if (dq) { const w = Core.dsqWhy(x.why); return `<tr class="dqr"><td>${dmy(x.d)}</td><td colspan="3"><b class="bad">⚠️ Desclassificado</b>${mn ? ` <span class="muted">· ${mn}</span>` : ''}<br>${w ? esc(w) : '<span class="muted">Motivo não disponível</span>'}</td></tr>`; }
+    const d = p ? x.t - p.t : null;
+    return `<tr><td>${dmy(x.d)}</td><td class="c">${fmt(x.t)}</td><td class="${d == null ? '' : d < 0 ? 'ok' : d > 0 ? 'bad' : ''}">${d == null ? '' : (d < 0 ? '▲ ' : d > 0 ? '▼ ' : '= ') + fmtSec(d)}</td><td class="s">${mn}</td></tr>`; }).join('')}</table></div>`;
 }
 function ensureAthlete(e) {
   if (!S.athletes[e.lic]) S.athletes[e.lic] = { lic: e.lic, name: Core.titleCase(e.name), club: e.club, sex: e.sex === 'Femin.' ? 'F' : 'M' };
@@ -464,7 +469,7 @@ function vAthPage() {
     const key = sub.key && B[sub.key] ? sub.key : ks[0], c = sub.c && B[key][sub.c] ? sub.c : (B[key].C ? 'C' : 'L');
     const hist = Core.history(S, l, key, c), an = Core.analyse(hist);
     h += `<div class="card"><div class="inp"><select onchange="sub.key=this.value;sub.c=null;render()">${ks.map(k => `<option ${k === key ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select><select onchange="sub.c=this.value;render()"><option value="C" ${c === 'C' ? 'selected' : ''}>Curta</option><option value="L" ${c === 'L' ? 'selected' : ''}>Longa</option></select></div>`;
-    h += an ? `<div class="stats"><div><small>Melhor</small><b>${fmt(an.best)}</b><i>${dmy(an.bestAt.d)}</i></div><div><small>Último</small><b>${fmt(an.last.t)}</b><i>${dmy(an.last.d)}</i></div><div><small>Média</small><b>${fmt(an.avg)}</b><i>${an.n} provas</i></div></div>` + lineChart([{ name: nm(l), pts: hist.map(r => ({ d: r.d, t: r.t })) }]) + histTable(hist) : '<p class="muted">Sem tempos nesta prova/piscina.</p>';
+    h += an ? `<div class="stats"><div><small>Melhor</small><b>${fmt(an.best)}</b><i>${dmy(an.bestAt.d)}</i></div><div><small>Último</small><b>${fmt(an.last.t)}</b><i>${dmy(an.last.d)}</i></div><div><small>Média</small><b>${fmt(an.avg)}</b><i>${an.n} provas</i></div></div>` + lineChart([{ name: nm(l), pts: hist.map(r => ({ d: r.d, t: r.t })) }]) + histTable(hist, dsqOf(l, key).filter(x => x.c === c)) : '<p class="muted">Sem tempos nesta prova/piscina.</p>';
     h += '</div>' + dsqCard(l);
   } else if (tab === 'tac') {
     h += tacTab(l);

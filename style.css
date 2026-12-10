@@ -63,3 +63,4 @@ nav button.dot{position:relative}nav button.dot::after{content:'';position:absol
 .meet a.nav{display:block;margin-top:10px;padding:11px;border-radius:10px;background:#1b5fd6;color:#fff;text-align:center;font-weight:600;text-decoration:none}
 .card.adj{padding:10px 14px}.adjh{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;padding:0;color:var(--tx);font:inherit;font-size:15px}.adjh span{color:var(--mu);font-size:14px}
 .dq{padding:8px 0;border-top:1px solid var(--bd);font-size:14px}.dq:first-of-type{border-top:0}.card.dqw{border-color:var(--bad)}.card.dqw h3{color:var(--bad)}
+tr.dqr td{background:rgba(220,38,38,.08);white-space:normal;text-align:left;font-size:13px}tr.dqr td:first-child{white-space:nowrap}
