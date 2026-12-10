@@ -48,10 +48,10 @@ const packs = Core.buildPacks(S, today), index = [];
 for (const [sea, p] of Object.entries(packs)) {
   const file = sea.replace('/', '-') + '.json';
   if (old[sea]) { const a = JSON.stringify({ ...old[sea], updated: '' }), b = JSON.stringify({ ...p, updated: '' }); if (a === b) p.updated = old[sea].updated; }
-  const { athletes, results, ...head } = p;
-  const text = JSON.stringify(head).slice(0, -1) + ',"athletes":[\n' + athletes.map(x => JSON.stringify(x)).join(',\n') + '\n],"results":[\n' + results.map(x => JSON.stringify(x)).join(',\n') + '\n]}\n';
+  const { athletes, results, dsq, ...head } = p;
+  const text = JSON.stringify(head).slice(0, -1) + ',"athletes":[\n' + athletes.map(x => JSON.stringify(x)).join(',\n') + '\n],"results":[\n' + results.map(x => JSON.stringify(x)).join(',\n') + '\n]' + (dsq.length ? ',"dsq":[\n' + dsq.map(x => JSON.stringify(x)).join(',\n') + '\n]' : '') + '}\n';
   fs.writeFileSync(path.join(dir, file), text);
-  index.push({ season: sea, file, athletes: athletes.length, results: results.length, meets: p.meets.length, bytes: Buffer.byteLength(text), updated: p.updated });
+  index.push({ season: sea, file, athletes: athletes.length, results: results.length, meets: p.meets.length, dsq: dsq.length, bytes: Buffer.byteLength(text), updated: p.updated });
   console.log(`${file}: ${athletes.length} atletas, ${results.length} tempos, ${p.meets.length} competições, ${(Buffer.byteLength(text) / 1024).toFixed(0)} KB`);
 }
 index.sort((a, b) => b.season.localeCompare(a.season));

@@ -382,13 +382,13 @@ function packsRender() {
 }
 async function packImport(season) {
   const L = season ? PK.filter(e => e.season === season) : PK.filter(e => !S.packs[e.season] || S.packs[e.season].updated !== e.updated);
-  busy(true, 'A importar…'); let addR = 0, addA = 0;
+  busy(true, 'A importar…'); let addR = 0, addA = 0, addD = 0;
   try {
     for (const e of L) {
       const r = await fetch(PACK_DIR + e.file, { cache: 'no-cache' }); if (!r.ok) throw new Error('Não consegui descarregar ' + e.season);
-      const m = Core.mergePack(S, await r.json()); addR += m.addR; addA += m.addA; S.packs[e.season] = { updated: e.updated };
+      const m = Core.mergePack(S, await r.json()); addR += m.addR; addA += m.addA; addD += m.addD; S.packs[e.season] = { updated: e.updated };
     }
-    pruneMeets(); save(); busy(false); packsCheck(); packsRender(); render(); toast(`${addR.toLocaleString('pt-PT')} tempos novos e ${addA} atletas novos ✓`);
+    pruneMeets(); save(); busy(false); packsCheck(); packsRender(); render(); toast(`${addR.toLocaleString('pt-PT')} tempos novos, ${addD} desclassificações e ${addA} atletas novos ✓`);
   } catch (e) { busy(false); save(); packsRender(); toast(e.message || 'Erro ao importar'); }
 }
 

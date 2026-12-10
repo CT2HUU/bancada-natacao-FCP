@@ -346,6 +346,7 @@ const Core = (() => {
   function buildPacks(S, updated) {
     const by = {};
     S.results.filter(isOfficial).forEach(r => { (by[season(r.d)] = by[season(r.d)] || []).push(r); });
+    const dby = {}; (S.dsq || []).forEach(x => { (dby[season(x.d)] = dby[season(x.d)] || []).push(x); });
     const out = {};
     Object.keys(by).sort().forEach(sea => {
       const rs = by[sea].slice().sort((a, b) => a.d.localeCompare(b.d) || a.m.localeCompare(b.m) || a.l.localeCompare(b.l) || a.k.localeCompare(b.k) || a.c.localeCompare(b.c));
@@ -359,16 +360,18 @@ const Core = (() => {
         while (row.length > 6 && row[row.length - 1] == null) row.pop();
         return row;
       });
+      const whys = tab(), dsqRows = (dby[sea] || []).slice().sort((a, b) => a.d.localeCompare(b.d) || a.m.localeCompare(b.m) || a.l.localeCompare(b.l) || a.k.localeCompare(b.k) || a.c.localeCompare(b.c))
+        .map(x => { const row = [x.l, x.d, keys.id(x.k), x.c, meets.id(x.m), whys.id(dsqWhy(x.why) || null)]; if (row[5] == null) row.pop(); return row; });
       out[sea] = { v: 1, kind: 'epoca', season: sea, updated,
         clubs: clubs.l, keys: keys.l, cats: cats.l,
         meets: meets.l.map(id => { const m = S.meets[id] || {}; return { id, n: m.name || id, c: m.city || m.place || '', d1: m.d1 || '', d2: m.d2 || m.d1 || '', p: m.course || 'C' }; }),
-        athletes: athRows, results: rows };
+        athletes: athRows, results: rows, dsq: dsqRows, whys: whys.l };
     });
     return out;
   }
   // junta um pacote ao estado local: o que já existe no telemóvel não é alterado (só se completa)
   function mergePack(S, p) {
-    let addA = 0, addR = 0;
+    let addA = 0, addR = 0, addD = 0;
     p.meets.forEach(m => { S.meets[m.id] = Object.assign({ name: m.n, city: m.c, place: m.c, d1: m.d1, d2: m.d2, course: m.p }, S.meets[m.id] || {}); });
     const lic = p.athletes.map(([l, name, by, sex, ci]) => {
       const ex = S.athletes[l];
@@ -386,7 +389,14 @@ const Core = (() => {
         else for (const f of ['p', 'pg', 'pt', 'cat']) if (n[f] && !old[f]) old[f] = n[f];
       } else { S.results.push(n); known.set(k, S.results.length - 1); addR++; }
     }
-    return { addA, addR };
+    S.dsq = S.dsq || [];
+    const dk = x => `${x.l}|${x.d}|${x.k}|${x.c}`, dIdx = new Map(S.dsq.map((x, i) => [dk(x), i]));
+    for (const r of (p.dsq || [])) {
+      const n = { l: r[0], d: r[1], k: p.keys[r[2]], c: r[3], m: p.meets[r[4]].id, why: r[5] == null ? '' : p.whys[r[5]] }, k = dk(n);
+      if (dIdx.has(k)) { const o = S.dsq[dIdx.get(k)]; if (!o.why && n.why) o.why = n.why; }
+      else { S.dsq.push(n); dIdx.set(k, S.dsq.length - 1); addD++; }
+    }
+    return { addA, addR, addD };
   }
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];

@@ -7,8 +7,9 @@
    "athletes": 489,
    "results": 2315,
    "meets": 3,
-   "bytes": 133127,
-   "updated": "2026-12-10T18:59"
+   "bytes": 142901,
+   "updated": "2026-12-10T21:43",
+   "dsq": 115
   },
   {
    "season": "2025/2026",
@@ -16,8 +17,9 @@
    "athletes": 369,
    "results": 3756,
    "meets": 6,
-   "bytes": 193183,
-   "updated": "2026-12-10T18:59"
+   "bytes": 205682,
+   "updated": "2026-12-10T21:43",
+   "dsq": 160
   },
   {
    "season": "2024/2025",
@@ -25,8 +27,9 @@
    "athletes": 226,
    "results": 1020,
    "meets": 1,
-   "bytes": 58709,
-   "updated": "2026-12-10T18:59"
+   "bytes": 60672,
+   "updated": "2026-12-10T21:43",
+   "dsq": 57
   },
   {
    "season": "2022/2023",
@@ -34,8 +37,9 @@
    "athletes": 280,
    "results": 687,
    "meets": 2,
-   "bytes": 46061,
-   "updated": "2026-12-10T18:59"
+   "bytes": 49078,
+   "updated": "2026-12-10T21:43",
+   "dsq": 88
   }
  ]
 }
