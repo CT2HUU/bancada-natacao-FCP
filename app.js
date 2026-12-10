@@ -138,7 +138,8 @@ function vHome() {
    <button class="big" onclick="$('#f-prog').click()">📄 Carregar programa (PDF)</button>
    <p class="muted">Também podes consultar o histórico e comparar atletas em «Atletas» e «Comparar». Em «Dados» carregas o histórico e os resultados de torneios anteriores.</p></div>`;
   const now = Date.now(), L = entries(showAll), nx = L.find(e => tms(e) + 60000 > now && !resultOf(e));
-  const sv = (S.addrs || {})[invKey()] || {}, loc = p.venue || sv.loc || '', addr = p.address || sv.addr || '', q = [loc, addr].filter(Boolean).join(', ') || [p.place, p.city].filter(Boolean).join(', ');
+  const noUrl = t => String(t || '').replace(/\S*(https?:\/\/|goo\.gl|maps\.app|google\.[a-z.]+\/maps)\S*/gi, '').replace(/\s*[·,;:-]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  const sv = (S.addrs || {})[invKey()] || {}, loc = noUrl(p.venue || sv.loc), addr = noUrl(p.address || sv.addr), q = [loc, addr].filter(Boolean).join(', ') || [p.place, p.city].filter(Boolean).join(', ');
   const mapUrl = (p.maps && /^https?:\/\//i.test(p.maps)) ? p.maps : (q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '');
   let h = `<div class="meet"><b>${esc(p.name)}</b><br><span>${p.d1 ? '📅 ' + esc(Core.dataExtenso(p.d1, p.d2)) + '<br>' : ''}📍 ${esc(loc || p.place)}${addr ? ' · ' + esc(addr) : ''}<br>🏊 Piscina ${p.pool === 'L' ? 'longa (50 m)' : 'curta (25 m)'}</span>
    ${mapUrl ? `<a class="nav" href="${esc(mapUrl)}" target="_blank" rel="noopener">🧭 Navegar até lá (Google Maps)</a>` : ''}</div>`;
