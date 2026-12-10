@@ -108,7 +108,8 @@ const Core = (() => {
     const reRec = /^\s*Record[ea]s?\s+\S+\s+(25|50)\s*m/i;
     // [lugar.] Nome[, APELIDO] [M|F] licença [ano] clube tempo [pontos]  (o sexo e o ano de nascimento aparecem em alguns modelos)
     const reRes = /^\s*(?:(\d+)\.\s+)?([A-Za-zÀ-ú][^\d]*?)(?:\s+([MF]))?\s+(?:-?\d\.\d\d\s+)?(\d{4,7})\s+(?:(\d{2}|\d{4})\s+)?(.+?)\s+((?:\d+:)?\d{1,2}\.\d{2})(?:\s+(\d+))?\s*$/;
-    const results = [], athletes = {};
+    const reDsq = /^DSQ\s+[A-Za-zÀ-ú][^\d]*?(?:\s+[MF])?\s+(\d{4,7})\b/;
+    const results = [], athletes = {}, dsq = [], dsqSeen = new Set();
     let cur = null, cat = '', m; const evs = {}, byKey = {};
     for (const raw of lines) {
       const l = raw.trim(); if (!l) continue;
@@ -125,6 +126,7 @@ const Core = (() => {
       if ((m = reDate.exec(l))) { cur.date = `${m[3]}-${m[2]}-${m[1]}`; continue; }
       if ((m = reRec.exec(l))) { if (!cur.course) cur.course = m[1] === '25' ? 'C' : 'L'; continue; }
       if (/^EXH\b/.test(l)) continue; // fora de concurso: não conta
+      if ((m = reDsq.exec(l))) { const k = m[1] + '|' + cur.date + '|' + cur.key; if (cur.date && !dsqSeen.has(k)) { dsqSeen.add(k); dsq.push({ l: m[1], d: cur.date, k: cur.key, c: cur.course, why: '' }); } continue; }
       if ((m = reRes.exec(l))) {
         const t = parseTime(m[7]); if (!t || !cur.date) continue;
         const lic = m[4], yob = m[5] ? (m[5].length === 2 ? 2000 + +m[5] : +m[5]) : null;
@@ -141,8 +143,8 @@ const Core = (() => {
     }
     const dates = results.map(r => r.d).sort();
     const course = (results.find(r => r.c) || {}).c || null;
-    results.forEach(r => { r.c = r.c || course; });
-    return { name: head.name, place: head.place, city: head.city, d1: dates[0], d2: dates[dates.length - 1], course, athletes: Object.values(athletes), results };
+    results.forEach(r => { r.c = r.c || course; }); dsq.forEach(x => { x.c = x.c || course; });
+    return { name: head.name, place: head.place, city: head.city, d1: dates[0], d2: dates[dates.length - 1], course, athletes: Object.values(athletes), results, dsq };
   }
 
   // ---------- Parser Lenex (.lef / .lxf já descomprimido) ----------
@@ -160,21 +162,22 @@ const Core = (() => {
       }
     }
     dates.sort();
-    const athletes = [], results = [];
+    const athletes = [], results = [], dsq = [];
     for (const cl of all(doc, 'CLUB')) {
       const club = cl.getAttribute('shortname') || cl.getAttribute('name');
       for (const a of all(cl, 'ATHLETE')) {
         const lic = a.getAttribute('license'); if (!lic) continue;
         athletes.push({ lic, name: titleCase((a.getAttribute('firstname') + ' ' + a.getAttribute('lastname')).trim()), birth: a.getAttribute('birthdate') || null, sex: a.getAttribute('gender'), club: clubFix(cl, club), swr: a.getAttribute('swrid') || null });
         for (const r of all(a, 'RESULT')) {
-          if (r.getAttribute('status')) continue;
-          const ev = events[r.getAttribute('eventid')]; if (!ev || ev.relay > 1) continue;
+          const ev = events[r.getAttribute('eventid')];
+          if (r.getAttribute('status')) { if (r.getAttribute('status') === 'DSQ' && ev && ev.relay <= 1) dsq.push({ l: lic, d: ev.date, k: ev.key, c: course, why: (r.getAttribute('comment') || '').replace(/\s+/g, ' ').trim() }); continue; }
+          if (!ev || ev.relay > 1) continue;
           const t = lenexTime(r.getAttribute('swimtime')); if (!t) continue;
           results.push({ l: lic, d: ev.date, k: ev.key, c: course, t, p: null, pt: r.getAttribute('points') ? +r.getAttribute('points') : null });
         }
       }
     }
-    return { name: meetEl.getAttribute('name'), place: meetEl.getAttribute('city') || '', city: meetEl.getAttribute('city') || '', d1: dates[0], d2: dates[dates.length - 1], course, athletes, results };
+    return { name: meetEl.getAttribute('name'), place: meetEl.getAttribute('city') || '', city: meetEl.getAttribute('city') || '', d1: dates[0], d2: dates[dates.length - 1], course, athletes, results, dsq };
   }
   const clubFix = (cl, short) => (cl.getAttribute('code') === 'FCP' || /futebol clube do porto/i.test(cl.getAttribute('name') || '')) ? 'Porto' : short;
 
@@ -193,12 +196,12 @@ const Core = (() => {
 
   // ---------- Base de dados (estado) ----------
   const resKeyOf = r => `${r.l}|${r.d}|${r.k}|${r.c}`;
-  function newState() { return { v: 2, athletes: {}, results: [], meets: {}, follow: [], programs: {}, current: null, callMin: 10 }; }
+  function newState() { return { v: 2, athletes: {}, results: [], meets: {}, follow: [], programs: {}, current: null, callMin: 10, dsq: [] }; }
 
   // junta um conjunto importado (athletes+results) ao estado; devolve contagens
   function mergeImport(S, imp, source) {
     const meetId = slug(imp.name + ' ' + (imp.d1 || ''));
-    let addA = 0, addR = 0, upd = 0;
+    let addA = 0, addR = 0, upd = 0, addD = 0;
     const known = new Set(S.results.map(resKeyOf)), idx = new Map(S.results.map((r, i) => [resKeyOf(r), i]));
     const last = {}; for (const r of S.results) if (!last[r.l] || r.d > last[r.l]) last[r.l] = r.d; // data do último tempo conhecido de cada atleta
     for (const a of imp.athletes) {
@@ -221,8 +224,15 @@ const Core = (() => {
         else { for (const f of ['p', 'pg', 'pt', 'cat']) if (n[f] && !old[f]) old[f] = n[f]; }
       } else { S.results.push(n); known.add(k); idx.set(k, S.results.length - 1); addR++; }
     }
+    S.dsq = S.dsq || [];
+    const dk = x => `${x.l}|${x.d}|${x.k}|${x.c}`, dIdx = new Map(S.dsq.map((x, i) => [dk(x), i]));
+    for (const x of (imp.dsq || [])) {
+      const n = Object.assign({ m: meetId }, x), k = dk(n);
+      if (dIdx.has(k)) { const o = S.dsq[dIdx.get(k)]; if (!o.why && n.why) { o.why = n.why; upd++; } }
+      else { S.dsq.push(n); dIdx.set(k, S.dsq.length - 1); addD++; }
+    }
     S.meets[meetId] = Object.assign(S.meets[meetId] || {}, { name: imp.name, city: imp.city, place: imp.place, d1: imp.d1, d2: imp.d2, course: imp.course || (S.meets[meetId] || {}).course });
-    return { meetId, addA, addR, upd };
+    return { meetId, addA, addR, upd, addD };
   }
 
   // resultados de um atleta numa prova/piscina, por data
@@ -401,6 +411,8 @@ const Core = (() => {
   const URLRE = /\S*(https?:\/\/|goo\.gl|maps\.app|google\.[a-z.]+\/maps)\S*/gi;
   const noUrl = t => String(t || '').replace(URLRE, '').replace(/\s*[·,;:-]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
   const urlIn = t => (String(t || '').match(URLRE) || [])[0] || '';
+  // motivo da desclassificação em texto curto: tira o código inicial («6.2 - ») e a referência final («- SW 6.2»)
+  const dsqWhy = w => String(w || '').replace(/^\s*[\d.]+\s*[-–]\s*/, '').replace(/[\s.\-–]*SW\s*[\d.]+(?:\s*\/\s*SW\s*[\d.]+)*(?:,.*)?$/i, '').replace(/\s*\.\.\.\s*/g, ' ').replace(/^O\(A\) nadador\(a\)/i, 'Nadador(a)').replace(/\s{2,}/g, ' ').trim();
   function invite(o) {
     o = Object.assign({}, o, { map: o.map || urlIn(o.addr) || urlIn(o.place), addr: noUrl(o.addr), place: noUrl(o.place) });
     const ev = (o.events || []).slice().sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
@@ -422,6 +434,6 @@ const Core = (() => {
     return t;
   }
 
-  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, noUrl, urlIn, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
+  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, dsqWhy, noUrl, urlIn, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

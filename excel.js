@@ -43,12 +43,26 @@ const XlsxFam = (() => {
     return ids.map(id => Core.rowCells(Core.excelRow(S, lic, id))).slice(0, 150);
   }
 
+  // folha «Desclassificações» (todos os atletas escolhidos): atleta, data, prova, piscina, competição, motivo
+  function dsqSheet(S, Core, lics, styles) {
+    const rows = []; lics.forEach(l => (S.dsq || []).filter(x => x.l === l).sort((a, b) => a.d.localeCompare(b.d)).forEach(x => rows.push([String((S.athletes[l] || {}).disp || (S.athletes[l] || {}).name || l), x.d, x.k, x.c === 'L' ? '50 m (longa)' : '25 m (curta)', (S.meets[x.m] || {}).name || '', Core.dsqWhy(x.why) || 'Motivo não disponível'])));
+    if (!rows.length) return null;
+    const nf = +/<fonts count="(\d+)"/.exec(styles)[1], nx = +/<cellXfs count="(\d+)"/.exec(styles)[1];
+    styles = styles.replace(/<fonts count="\d+"/, `<fonts count="${nf + 1}"`).replace('</fonts>', '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>')
+      .replace(/<cellXfs count="\d+"/, `<cellXfs count="${nx + 3}"`).replace('</cellXfs>', `<xf numFmtId="0" fontId="${nf}" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>`);
+    const H = nx, D = nx + 1, W = nx + 2, str = (ref, v, st) => `<c r="${ref}" s="${st}" t="inlineStr"><is><t>${X(v)}</t></is></c>`;
+    let sd = `<row r="1">${['Atleta', 'Data', 'Prova', 'Piscina', 'Competição', 'Motivo'].map((h, i) => str(colName(i) + 1, h, H)).join('')}</row>`;
+    rows.forEach((r, i) => { const n = i + 2; sd += `<row r="${n}">${str('A' + n, r[0], W)}<c r="B${n}" s="${D}"><v>${serial(r[1])}</v></c>${str('C' + n, r[2], W)}${str('D' + n, r[3], W)}${str('E' + n, r[4], W)}${str('F' + n, r[5], W)}</row>`; });
+    const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="12" customWidth="1"/><col min="3" max="3" width="20" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/><col min="5" max="5" width="36" customWidth="1"/><col min="6" max="6" width="80" customWidth="1"/></cols><sheetData>${sd}</sheetData></worksheet>`;
+    return { xml, styles };
+  }
+
   // opts: {S, Core, JSZip, model (ArrayBuffer), lics, tac (opcional, para escolher a categoria do TAC)}
   async function build(o) {
     const { S, Core, JSZip, lics } = o, M = await JSZip.loadAsync(o.model), get = n => M.file(n).async('string');
     const [styles, theme, instr, tacX, mainF, mainM, resumo, bancada, comF, comM, vmlF, vmlM] = await Promise.all(
       ['styles.xml', 'theme1.xml', 'instrucoes.xml', 'tac.xml', 'mainF.xml', 'mainM.xml', 'resumo.xml', 'bancada.xml', 'commentF.xml', 'commentM.xml', 'vmlF.vml', 'vmlM.vml'].map(get));
-    const z = new JSZip(), sheets = [], names = [], used = new Set(['instruções', 'tac 2026-27']);
+    const z = new JSZip(), sheets = [], names = [], used = new Set(['instruções', 'tac 2026-27', 'desclassificações']);
     const firstOf = l => String((S.athletes[l] || {}).disp || (S.athletes[l] || {}).name || l).split(' ')[0].toLowerCase(), cnt = {};
     lics.forEach(l => { cnt[firstOf(l)] = (cnt[firstOf(l)] || 0) + 1; });
     sheets.push({ name: 'Instruções', xml: instr });
@@ -65,6 +79,8 @@ const XlsxFam = (() => {
       sheets.push({ name: 'Bancada ' + nm, xml: sub(bancada), kind: 'bancada', nm });
       names.push(nm);
     }
+    const ds = dsqSheet(S, Core, lics, styles); let stylesOut = styles;
+    if (ds) { sheets.push({ name: 'Desclassificações', xml: ds.xml }); stylesOut = ds.styles; }
     sheets.push({ name: 'TAC 2026-27', xml: tacX });
 
     // pacote
@@ -93,7 +109,7 @@ const XlsxFam = (() => {
     z.file('docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>Bancada Natação FCP</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`);
     z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${NS}" xmlns:r="${REL}"><workbookPr/><bookViews><workbookView activeTab="1" firstSheet="0" tabRatio="800"/></bookViews><sheets>${wbSheets}</sheets><definedNames>${dn}</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`);
     z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${wbRels}</Relationships>`);
-    z.file('xl/styles.xml', styles); z.file('xl/theme/theme1.xml', theme);
+    z.file('xl/styles.xml', stylesOut); z.file('xl/theme/theme1.xml', theme);
     return { zip: z, names, sheets: sheets.map(s => s.name) };
   }
   return { build, sheetName, athleteRows };

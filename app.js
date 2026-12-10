@@ -48,7 +48,7 @@ const isFol = l => S.follow.includes(l);
 const poolName = c => c === 'L' ? 'longa' : 'curta';
 const stroke = k => k.split(' ')[1] || '';
 function go(v, s) { view = v; sub = s || {}; render(); window.scrollTo(0, 0); }
-function pruneMeets() { Object.keys(S.meets).forEach(id => { if (!S.programs[id] && !S.results.some(r => r.m === id)) delete S.meets[id]; }); }
+function pruneMeets() { Object.keys(S.meets).forEach(id => { if (!S.programs[id] && !S.results.some(r => r.m === id) && !(S.dsq || []).some(r => r.m === id)) delete S.meets[id]; }); }
 function toggleFollow(l) { const i = S.follow.indexOf(l); i >= 0 ? S.follow.splice(i, 1) : S.follow.push(l); save(); render(); }
 const COLORS = ['#1d5fd6', '#e11d48', '#16a34a', '#f59e0b'];
 
@@ -178,6 +178,7 @@ function vProva() {
    <button class="sm" onclick="go('athp',{lic:'${e.lic}'})">Ver ficha</button>
    ${done ? '' : alarmBtn(e)}
    <p class="muted">Tempo de inscrição: <b>${e.seed ? fmt(e.seed) : 'NT (sem tempo)'}</b></p></div>`;
+  { const dq = dsqOf(e.lic, e.key); if (dq.length) h += `<div class="card dqw"><h3>⚠️ ${/^f/i.test(e.sex || '') ? 'Desclassificada' : 'Desclassificado'} ${dq.length === 1 ? 'uma vez' : dq.length + ' vezes'} nesta prova</h3>${dsqRows(dq.slice(0, 3), 1)}${dq.length > 3 ? `<p class="muted">+ ${dq.length - 3} em «Histórico» na ficha.</p>` : ''}</div>`; }
   h += `<div class="card"><h3>Resumo (piscina ${poolName(pool)})</h3>`;
   if (an) {
     h += `<div class="stats"><div><small>Melhor tempo</small><b>${fmt(an.best)}</b><i>${dmy(an.bestAt.d)}</i></div><div><small>Último</small><b>${fmt(an.last.t)}</b><i>${dmy(an.last.d)}</i></div><div><small>Média</small><b>${fmt(an.avg)}</b><i>${an.n} provas</i></div></div>`;
@@ -197,6 +198,16 @@ function vProva() {
     h += `<pre id="msg">${esc(msgText(e))}</pre><div class="btns"><button class="big wa" onclick="shareWA()">WhatsApp</button><button class="big" onclick="shareN()">Partilhar…</button><button class="sm" onclick="copyMsg()">Copiar</button><button class="sm" onclick="openExport('${e.lic}','${S.current}')">📋 Linha para o Excel</button><button class="sm danger" onclick="delTime()">Apagar</button></div>`;
   }
   return h + '</div>';
+}
+// ---------- Desclassificações ----------
+const dsqOf = (lic, key) => (S.dsq || []).filter(x => x.l === lic && (!key || x.k === key)).sort((a, b) => b.d.localeCompare(a.d));
+function dsqRows(list, noKey) {
+  return list.map(x => { const w = Core.dsqWhy(x.why), m = S.meets[x.m];
+    return `<div class="dq"><b>${noKey ? dmy(x.d) : esc(x.k)}</b> <span class="muted">${noKey ? '' : '· ' + dmy(x.d)} · piscina ${x.c === 'L' ? '50 m' : '25 m'}${m ? ' · ' + esc(m.name) : ''}</span><br>${w ? esc(w) : '<span class="muted">Motivo não disponível (só vem nos ficheiros LXF/LEF).</span>'}</div>`; }).join('');
+}
+function dsqCard(lic) {
+  const l = dsqOf(lic); if (!l.length) return '';
+  return `<div class="card"><h3>⚠️ Desclassificações (${l.length})</h3>${dsqRows(l)}</div>`;
 }
 function histTable(list) {
   const L = list.slice().reverse();
@@ -449,12 +460,12 @@ function vAthPage() {
     const ks = Object.keys(B).sort((x, y) => Core.evOrder(x) - Core.evOrder(y));
     h += ks.length ? `<div class="card tw"><table><tr><th>Prova</th><th>Piscina curta</th><th>Piscina longa</th></tr>${ks.map(k => `<tr onclick="go('athp',{lic:'${l}',tab:'hist',key:'${k}',c:'${B[k].C ? 'C' : 'L'}'})"><td><b>${esc(k)}</b></td>${['C', 'L'].map(c => B[k][c] ? `<td><b>${fmt(B[k][c].t)}</b><br><span class="muted">${dmy(B[k][c].d)}</span></td>` : '<td class="muted">—</td>').join('')}</tr>`).join('')}</table><p class="muted">Toca numa prova para ver todos os tempos.</p></div>` : '<p class="muted">Ainda sem tempos. Carrega o histórico ou resultados em «Dados».</p>';
   } else if (tab === 'hist') {
-    const ks = Object.keys(B).sort((x, y) => Core.evOrder(x) - Core.evOrder(y)); if (!ks.length) return h + '<p class="muted">Ainda sem tempos.</p>';
+    const ks = Object.keys(B).sort((x, y) => Core.evOrder(x) - Core.evOrder(y)); if (!ks.length) return h + '<p class="muted">Ainda sem tempos.</p>' + dsqCard(l);
     const key = sub.key && B[sub.key] ? sub.key : ks[0], c = sub.c && B[key][sub.c] ? sub.c : (B[key].C ? 'C' : 'L');
     const hist = Core.history(S, l, key, c), an = Core.analyse(hist);
     h += `<div class="card"><div class="inp"><select onchange="sub.key=this.value;sub.c=null;render()">${ks.map(k => `<option ${k === key ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select><select onchange="sub.c=this.value;render()"><option value="C" ${c === 'C' ? 'selected' : ''}>Curta</option><option value="L" ${c === 'L' ? 'selected' : ''}>Longa</option></select></div>`;
     h += an ? `<div class="stats"><div><small>Melhor</small><b>${fmt(an.best)}</b><i>${dmy(an.bestAt.d)}</i></div><div><small>Último</small><b>${fmt(an.last.t)}</b><i>${dmy(an.last.d)}</i></div><div><small>Média</small><b>${fmt(an.avg)}</b><i>${an.n} provas</i></div></div>` + lineChart([{ name: nm(l), pts: hist.map(r => ({ d: r.d, t: r.t })) }]) + histTable(hist) : '<p class="muted">Sem tempos nesta prova/piscina.</p>';
-    h += '</div>';
+    h += '</div>' + dsqCard(l);
   } else if (tab === 'tac') {
     h += tacTab(l);
   } else {
@@ -588,7 +599,7 @@ function resolveSynthetic(list) {
     if (!hit) continue;
     delete S.athletes[a.lic]; const old = a.lic; a.lic = hit.lic;
     S.athletes[hit.lic] = Object.assign({}, S.athletes[hit.lic] || {}, a, { birth: hit.birth || a.birth, sex: hit.sex || a.sex });
-    S.results.forEach(r => { if (r.l === old) r.l = hit.lic; }); S.follow = S.follow.map(l => l === old ? hit.lic : l);
+    S.results.forEach(r => { if (r.l === old) r.l = hit.lic; }); (S.dsq || []).forEach(r => { if (r.l === old) r.l = hit.lic; }); S.follow = S.follow.map(l => l === old ? hit.lic : l);
   }
 }
 async function importProgram(file) {
@@ -613,7 +624,7 @@ async function importResults(files) {
       else imp = await Core.readLenexFile(f, JSZip, DOMParser), imp.src = 'lxf';
       if (!imp.results.length) throw new Error('Sem resultados em ' + f.name);
       resolveSynthetic(imp.athletes);
-      const r = Core.mergeImport(S, imp, imp.src); out.push(`${r.addR} novos tempos (${imp.athletes.length} atletas)`);
+      const r = Core.mergeImport(S, imp, imp.src); out.push(`${r.addR} novos tempos (${imp.athletes.length} atletas)${r.addD ? ' e ' + r.addD + ' desclassificações' : ''}`);
     } catch (e) { out.push(e.message); }
   }
   pruneMeets(); save(); busy(false); render(); toast(out.join(' · '));
@@ -626,6 +637,7 @@ async function importJson(file) {
       const known = new Set(S.results.map(Core.resKeyOf)); let add = 0;
       Object.values(ath).forEach(a => { S.athletes[a.lic] = Object.assign({}, S.athletes[a.lic] || {}, a); });
       for (const r of (j.results || [])) { const k = Core.resKeyOf(r); if (!known.has(k)) { S.results.push(r); known.add(k); add++; } }
+      S.dsq = S.dsq || []; { const dk = x => `${x.l}|${x.d}|${x.k}|${x.c}`, kn = new Set(S.dsq.map(dk)); for (const x of (j.dsq || [])) if (!kn.has(dk(x))) { S.dsq.push(x); kn.add(dk(x)); } }
       Object.assign(S.meets, j.meets || {});
       (j.follow || []).forEach(l => { if (!S.follow.includes(l)) S.follow.push(l); });
       if (j.programs) Object.assign(S.programs, j.programs); if (j.current && !S.current && S.programs[j.current]) S.current = j.current;
