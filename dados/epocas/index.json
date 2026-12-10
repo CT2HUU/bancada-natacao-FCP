@@ -18,6 +18,15 @@
    "meets": 5,
    "bytes": 186473,
    "updated": "2026-12-10"
+  },
+  {
+   "season": "2022/2023",
+   "file": "2022-2023.json",
+   "athletes": 192,
+   "results": 351,
+   "meets": 1,
+   "bytes": 25767,
+   "updated": "2026-12-10"
   }
  ]
 }

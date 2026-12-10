@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Converte resultados oficiais (LEF, LXF ou PDF de resultados) em pacotes leves por época.
-// Uso:  cd tools && npm install && node make_packs.mjs ficheiro1.lef ficheiro2.lxf resultados.pdf
+// Uso:  cd tools && npm install && node make_packs.mjs [--course=C|L] ficheiro1.lef ficheiro2.lxf resultados.pdf
 // Junta os ficheiros novos aos pacotes que já existem em dados/epocas/ e atualiza o index.json.
 import fs from 'fs'; import path from 'path'; import { createRequire } from 'module'; import { fileURLToPath } from 'url';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..'), dir = path.join(root, 'dados', 'epocas');
@@ -24,14 +24,18 @@ async function pdfLines(file) {
   return lines;
 }
 
+// Erros conhecidos nos PDFs oficiais (corrigidos antes de ler). [expressão, substituição]
+const CORRECOES = [[/(Joao Miguel, LOURENCO M )218124/g, '$1218325']]; // licença repetida (a de Rodrigo Dias Sousa) no encontro de 04/12/2022
 const S = Core.newState();
 fs.mkdirSync(dir, { recursive: true });
 const old = {};
 for (const f of fs.readdirSync(dir).filter(f => /^\d{4}-\d{4}\.json$/.test(f))) { const p = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); old[p.season] = p; Core.mergePack(S, p); }
 
-for (const f of process.argv.slice(2)) {
+const args = process.argv.slice(2), FORCE = (args.find(a => /^--course=[CL]$/.test(a)) || '').slice(-1) || null; // --course=C|L: para PDFs que não indicam a piscina
+for (const f of args.filter(a => !a.startsWith('--'))) {
   const buf = fs.readFileSync(f), isPdf = /\.pdf$/i.test(f);
-  const imp = isPdf ? Core.parseResultsPdf(await pdfLines(f)) : await Core.readLenexFile({ arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }, JSZip, DOMParser);
+  const imp = isPdf ? Core.parseResultsPdf((await pdfLines(f)).map(l => CORRECOES.reduce((s, [re, to]) => s.replace(re, to), l))) : await Core.readLenexFile({ arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }, JSZip, DOMParser);
+  if (FORCE) { imp.course = FORCE; imp.results.forEach(r => { r.c = r.c || FORCE; }); }
   const r = Core.mergeImport(S, imp, isPdf ? 'pdf' : 'lef');
   console.log(`${path.basename(f)}: ${imp.name} (${imp.d1}) → +${r.addR} tempos, ${r.upd} atualizados`);
 }

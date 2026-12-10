@@ -97,7 +97,8 @@ const Core = (() => {
     const reEv = /^\s*Prova\s+(\d+)\s*,?\s*(Masc\.|Femin\.|Misto)\s*,?\s+(\d+)\s*m\s+(\S+)\s*(.*)$/i;
     const reDate = /^\s*(\d\d)\/(\d\d)\/(\d{4})\s*-\s*(\d{1,2}):(\d\d)/;
     const reRec = /^\s*Record[ea]s?\s+\S+\s+(25|50)\s*m/i;
-    const reRes = /^\s*(?:(\d+)\.\s+)?([A-Za-zÀ-ú][^\d]*?)\s+(?:-?\d\.\d\d\s+)?(\d{4,7})\s+(.+?)\s+((?:\d+:)?\d{1,2}\.\d{2})(?:\s+(\d+))?\s*$/;
+    // [lugar.] Nome[, APELIDO] [M|F] licença [ano] clube tempo [pontos]  (o sexo e o ano de nascimento aparecem em alguns modelos)
+    const reRes = /^\s*(?:(\d+)\.\s+)?([A-Za-zÀ-ú][^\d]*?)(?:\s+([MF]))?\s+(?:-?\d\.\d\d\s+)?(\d{4,7})\s+(?:(\d{2}|\d{4})\s+)?(.+?)\s+((?:\d+:)?\d{1,2}\.\d{2})(?:\s+(\d+))?\s*$/;
     const results = [], athletes = {};
     let cur = null, cat = '', m; const evs = {}, byKey = {};
     for (const raw of lines) {
@@ -114,14 +115,16 @@ const Core = (() => {
       if (!cur) continue;
       if ((m = reDate.exec(l))) { cur.date = `${m[3]}-${m[2]}-${m[1]}`; continue; }
       if ((m = reRec.exec(l))) { if (!cur.course) cur.course = m[1] === '25' ? 'C' : 'L'; continue; }
+      if (/^EXH\b/.test(l)) continue; // fora de concurso: não conta
       if ((m = reRes.exec(l))) {
-        const t = parseTime(m[5]); if (!t || !cur.date) continue;
-        const lic = m[3];
-        athletes[lic] = Object.assign(athletes[lic] || {}, { lic, name: titleCase(m[2].trim()), club: m[4].trim(), sex: cur.sex === 'Femin.' ? 'F' : cur.sex === 'Masc.' ? 'M' : athletes[lic] && athletes[lic].sex });
+        const t = parseTime(m[7]); if (!t || !cur.date) continue;
+        const lic = m[4], yob = m[5] ? (m[5].length === 2 ? 2000 + +m[5] : +m[5]) : null;
+        athletes[lic] = Object.assign(athletes[lic] || {}, { lic, name: titleCase(m[2].replace(/,/g, '').replace(/\s+/g, ' ').trim()), club: m[6].trim(), sex: m[3] || (cur.sex === 'Femin.' ? 'F' : cur.sex === 'Masc.' ? 'M' : athletes[lic] && athletes[lic].sex) });
+        if (yob) athletes[lic].birth = String(yob);
         const g = !/\s[A-D]$/.test(cat); // lista geral (ex.: "Infantis") vs escalão (ex.: "Infantis B")
         const key = `${lic}|${cur.date}|${cur.key}`;
         let r = byKey[key];
-        if (!r) { r = byKey[key] = { l: lic, d: cur.date, k: cur.key, c: cur.course, t, p: null, pg: null, pt: m[6] ? +m[6] : null, cat: null }; results.push(r); }
+        if (!r) { r = byKey[key] = { l: lic, d: cur.date, k: cur.key, c: cur.course, t, p: null, pg: null, pt: m[8] ? +m[8] : null, cat: null }; results.push(r); }
         if (m[1]) { if (g) r.pg = +m[1]; else { r.p = +m[1]; r.cat = cat; } } else if (!g && !r.cat) r.cat = cat;
         continue;
       }
@@ -188,10 +191,17 @@ const Core = (() => {
     const meetId = slug(imp.name + ' ' + (imp.d1 || ''));
     let addA = 0, addR = 0, upd = 0;
     const known = new Set(S.results.map(resKeyOf)), idx = new Map(S.results.map((r, i) => [resKeyOf(r), i]));
+    const last = {}; for (const r of S.results) if (!last[r.l] || r.d > last[r.l]) last[r.l] = r.d; // data do último tempo conhecido de cada atleta
     for (const a of imp.athletes) {
       const ex = S.athletes[a.lic];
-      if (!ex) { S.athletes[a.lic] = Object.assign({}, a); addA++; }
-      else Object.keys(a).forEach(k => { if (a[k] && (!ex[k] || k === 'club' || k === 'swr' || k === 'birth')) ex[k] = a[k]; });
+      if (!ex) { S.athletes[a.lic] = Object.assign({}, a, { clubAt: imp.d1 || '' }); addA++; }
+      else Object.keys(a).forEach(k => {
+        if (!a[k]) return;
+        if (!ex[k]) { ex[k] = a[k]; if (k === 'club') ex.clubAt = imp.d1 || ''; }
+        else if (k === 'club') { if ((imp.d1 || '') >= (ex.clubAt || last[a.lic] || '')) { ex.club = a.club; ex.clubAt = imp.d1 || ''; } } // ficheiro mais antigo não troca o clube atual
+        else if (k === 'swr') ex.swr = a.swr;
+        else if (k === 'birth' && String(a.birth).length >= String(ex.birth).length) ex.birth = a.birth; // data completa vence só o ano
+      });
     }
     for (const r of imp.results) {
       const n = Object.assign({ m: meetId, src: source }, r);
