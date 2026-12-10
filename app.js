@@ -141,7 +141,7 @@ function vHome() {
    <button class="big" onclick="$('#f-prog').click()">📄 Carregar programa (PDF)</button>
    <p class="muted">Também podes consultar o histórico e comparar atletas em «Atletas» e «Comparar». Em «Dados» carregas o histórico e os resultados de torneios anteriores.</p></div>`;
   const now = Date.now(), L = entries(showAll), nx = L.find(e => tms(e) + 60000 > now && !resultOf(e));
-  const noUrl = t => String(t || '').replace(/\S*(https?:\/\/|goo\.gl|maps\.app|google\.[a-z.]+\/maps)\S*/gi, '').replace(/\s*[·,;:-]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  const noUrl = Core.noUrl;
   const sv = (S.addrs || {})[invKey()] || {}, loc = noUrl(p.venue || sv.loc), addr = noUrl(p.address || sv.addr), q = [loc, addr].filter(Boolean).join(', ') || [p.place, p.city].filter(Boolean).join(', ');
   const mapUrl = (p.maps && /^https?:\/\//i.test(p.maps)) ? p.maps : (q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '');
   let h = `<div class="meet"><b>${esc(p.name)}</b><br><span>${p.d1 ? '📅 ' + esc(Core.dataExtenso(p.d1, p.d2)) + '<br>' : ''}📍 ${esc(loc || p.place)}${addr ? ' · ' + esc(addr) : ''}<br>🏊 Piscina ${p.pool === 'L' ? 'longa (50 m)' : 'curta (25 m)'}</span>
@@ -248,9 +248,9 @@ function openInvite() {
   INV = { lic: (L.find(e => isFol(e.lic)) || L[0]).lic };
   $('#modal').innerHTML = `<div class="card"><h2>Convite para a família</h2>
    <label>Atleta<select id="iv-ath" onchange="invGen()">${L.map(e => `<option value="${e.lic}" ${e.lic === INV.lic ? 'selected' : ''}>${esc(entryName(e))}</option>`).join('')}</select></label>
-   <label>Local (piscina)<input id="iv-loc" value="${esc(p.venue || ((S.addrs || {})[invKey()] || {}).loc || p.city || '')}" oninput="invGen()" placeholder="ex.: Piscinas do Fluvial, Porto" autocomplete="off"></label>
-   <label>Morada<input id="iv-addr" value="${esc(p.address || ((S.addrs || {})[invKey()] || {}).addr || '')}" oninput="invGen()" placeholder="ex.: Rua …, 4000-000 Porto" autocomplete="off"></label>
-   <label>Link do Google Maps (opcional)<input id="iv-map" value="${esc(p.maps || '')}" oninput="invGen()" placeholder="https://maps.app.goo.gl/…" autocomplete="off"></label>
+   <label>Local (piscina)<input id="iv-loc" value="${esc(Core.noUrl(p.venue || ((S.addrs || {})[invKey()] || {}).loc || p.city || ''))}" oninput="invGen()" placeholder="ex.: Piscinas do Fluvial, Porto" autocomplete="off"></label>
+   <label>Morada<input id="iv-addr" value="${esc(Core.noUrl(p.address || ((S.addrs || {})[invKey()] || {}).addr || ''))}" oninput="invGen()" placeholder="ex.: Rua …, 4000-000 Porto" autocomplete="off"></label>
+   <label>Link do Google Maps (opcional)<input id="iv-map" value="${esc(p.maps || Core.urlIn(p.address) || '')}" oninput="invGen()" placeholder="https://maps.app.goo.gl/…" autocomplete="off"></label>
    <label>Mensagem (podes editar)<textarea id="iv-txt" rows="14"></textarea></label>
    <div class="btns"><button class="big wa" onclick="invWA()">WhatsApp</button><button class="big" onclick="invShare()">Partilhar…</button><button class="sm" onclick="copyText($('#iv-txt').value)">Copiar</button><button class="sm" onclick="exClose()">Fechar</button></div></div>`;
   $('#modal').classList.add('on'); invGen();

@@ -398,7 +398,11 @@ const Core = (() => {
     return { venue: txt[0] || '', address: txt[1] || '', maps: url };
   }
   // Texto de convite para a família. o = {nome, fem, meet, place, addr, events:[{date:'aaaa-mm-dd', time:'HH:MM', key}]}
+  const URLRE = /\S*(https?:\/\/|goo\.gl|maps\.app|google\.[a-z.]+\/maps)\S*/gi;
+  const noUrl = t => String(t || '').replace(URLRE, '').replace(/\s*[·,;:-]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  const urlIn = t => (String(t || '').match(URLRE) || [])[0] || '';
   function invite(o) {
+    o = Object.assign({}, o, { map: o.map || urlIn(o.addr) || urlIn(o.place), addr: noUrl(o.addr), place: noUrl(o.place) });
     const ev = (o.events || []).slice().sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
     const days = [...new Set(ev.map(e => e.date))], multi = days.length > 1;
     const art = o.fem ? 'A' : 'O';
@@ -418,6 +422,6 @@ const Core = (() => {
     return t;
   }
 
-  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
+  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, noUrl, urlIn, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
