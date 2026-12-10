@@ -42,6 +42,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 const busy = (on, t) => { $('#busy').classList.toggle('on', on); if (t) $('#busytxt').textContent = t; };
 const nm = l => { const a = S.athletes[l]; return a ? (a.disp || a.name) : l; };
 const first = l => nm(l).split(' ')[0];
+const escOf = l => { const a = S.athletes[l]; return a && a.birth ? Core.escalao(a.birth, new Date().toISOString().slice(0, 10)) : ''; };
 const yob = l => { const a = S.athletes[l]; return a && a.birth ? a.birth.slice(0, 4) : ''; };
 const isFol = l => S.follow.includes(l);
 const poolName = c => c === 'L' ? 'longa' : 'curta';
@@ -345,7 +346,7 @@ function vAthletes() {
 }
 function athList(L) {
   if (!L.length) return '<p class="muted">Sem atletas. Carrega o histórico ou os resultados de um torneio em «Dados».</p>';
-  return L.slice(0, 120).map(x => `<button class="ai" onclick="go('athp',{lic:'${x.a.lic}'})"><span><b>${isFol(x.a.lic) ? '★ ' : ''}${esc(nm(x.a.lic))}</b><br><small>${esc(x.a.club || '')}${yob(x.a.lic) ? ' · ' + yob(x.a.lic) : ''}</small></span><small>${x.n} tempos</small></button>`).join('') + (L.length > 120 ? `<p class="muted c">A mostrar 120 de ${L.length}. Usa a pesquisa.</p>` : '');
+  return L.slice(0, 120).map(x => `<button class="ai" onclick="go('athp',{lic:'${x.a.lic}'})"><span><b>${isFol(x.a.lic) ? '★ ' : ''}${esc(nm(x.a.lic))}</b><br><small>${esc(x.a.club || '')}${yob(x.a.lic) ? ' · ' + yob(x.a.lic) : ''}${escOf(x.a.lic) ? ' · ' + escOf(x.a.lic) : ''}</small></span><small>${x.n} tempos</small></button>`).join('') + (L.length > 120 ? `<p class="muted c">A mostrar 120 de ${L.length}. Usa a pesquisa.</p>` : '');
 }
 function renderList() { // atualiza só a lista (mantém o foco na caixa de pesquisa)
   const q = Core.norm(sub.q || ''), arr = Object.values(S.athletes).map(a => ({ a, n: S.results.filter(r => r.l === a.lic).length }));
@@ -355,7 +356,7 @@ function renderList() { // atualiza só a lista (mantém o foco na caixa de pesq
 function vAthPage() {
   const l = sub.lic, a = S.athletes[l]; if (!a) return '<p>Atleta não encontrado.</p>';
   const tab = sub.tab || 'best', B = Core.bests(S, l), n = S.results.filter(r => r.l === l).length;
-  let h = `<button class="back" onclick="go('ath')">← Atletas</button><div class="card"><h2>${esc(nm(l))}</h2><p class="muted">${esc(a.club || '')}${a.birth ? ' · nasc. ' + a.birth.slice(0, 4) : ''} · lic. ${esc(l)} · ${n} tempos</p>
+  let h = `<button class="back" onclick="go('ath')">← Atletas</button><div class="card"><h2>${esc(nm(l))}</h2><p class="muted">${esc(a.club || '')}${a.birth ? ' · nasc. ' + a.birth.slice(0, 4) : ''}${escOf(l) ? ' · ' + escOf(l) : ''} · lic. ${esc(l)} · ${n} tempos</p>
    <div class="btns"><button class="sm" onclick="toggleFollow('${l}')">${isFol(l) ? '★ A seguir' : '☆ Seguir'}</button><button class="sm" onclick="addCmp('${l}')">⚖️ Comparar</button></div></div>
    <div class="tabs"><button class="${tab === 'best' ? 'on' : ''}" onclick="sub.tab='best';render()">Melhores</button><button class="${tab === 'hist' ? 'on' : ''}" onclick="sub.tab='hist';render()">Histórico</button><button class="${tab === 'meets' ? 'on' : ''}" onclick="sub.tab='meets';render()">Competições</button><button class="${tab === 'tac' ? 'on' : ''}" onclick="sub.tab='tac';render()">TAC</button></div>`;
   if (tab === 'best') {

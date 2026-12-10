@@ -259,13 +259,20 @@ const Core = (() => {
 
   // ---------- Linha para o Excel da família ----------
   const season = d => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 9 ? `${y}/${y + 1}` : `${y - 1}/${y}`; };
-  const CATS = { 8: 'Cadetes D', 9: 'Cadetes C', 10: 'Cadetes B', 11: 'Cadetes A', 12: 'Infantis B', 13: 'Infantis A' };
+  // Escalão pela idade «da época» (ano em que a época começa − ano de nascimento): confere com o TAC 2026-27 e com os grupos etários dos LEF.
+  const CATS = { 8: 'Cadetes D', 9: 'Cadetes C', 10: 'Cadetes B', 11: 'Cadetes A', 12: 'Infantis B', 13: 'Infantis A', 14: 'Juvenis B', 15: 'Juvenis A', 16: 'Juniores', 17: 'Juniores' };
+  const seasonStart = d => +season(d).slice(0, 4);
+  function escalao(birth, date) {
+    if (!birth) return '';
+    const age = seasonStart(date) - +String(birth).slice(0, 4);
+    return age >= 18 ? 'Seniores' : CATS[age] || '';
+  }
   function excelRow(S, lic, meetId) {
     const a = S.athletes[lic], mt = S.meets[meetId];
     const rs = S.results.filter(r => r.l === lic && r.m === meetId);
     const d1 = mt.d1 || rs.map(r => r.d).sort()[0], d2 = mt.d2 || rs.map(r => r.d).sort().pop();
     const course = (rs[0] && rs[0].c) || mt.course || 'C';
-    const age = a.birth ? +d1.slice(0, 4) - +a.birth.slice(0, 4) : null;
+    const age = a.birth ? seasonStart(d1) - +a.birth.slice(0, 4) : null;
     const catR = rs.find(r => r.cat); // escalão lido do PDF
     const pbs = [], places = [];
     const cells = {}; 
@@ -279,7 +286,7 @@ const Core = (() => {
     const extra = Object.keys(cells).filter(k => EXCEL_EVENTS.indexOf(k) < 0);
     return {
       d1, d2, comp: mt.name + (mt.city ? ' — ' + mt.city : ''), pool: course === 'C' ? 'Curta' : 'Longa', tipo: 'Individual', epoca: season(d1),
-      clube: isFCP(a.club) ? 'FCP' : (a.club || ''), escalao: (catR && catR.cat) || (age != null && CATS[age]) || '',
+      clube: isFCP(a.club) ? 'FCP' : (a.club || ''), escalao: (catR && catR.cat) || (age != null && (age >= 18 ? 'Seniores' : CATS[age])) || '',
       cells, notes, ignored: extra
     };
   }
@@ -411,6 +418,6 @@ const Core = (() => {
     return t;
   }
 
-  return { pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
+  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
