@@ -102,18 +102,13 @@ function deltaBox() {
 const isAndroid = /android/i.test(navigator.userAgent);
 function alarmBtn(e, cls) {
   const at = tms(e) - alarmLead() * 60000;
-  return `<button class="${cls || 'sm'}" onclick="setAlarm(${e.ev},'${e.lic}')">⏰ Alarme às ${hhmm(at)}</button>` + (isAndroid ? `<button class="sm" onclick="setAlarm(${e.ev},'${e.lic}',1)">📅 Calendário</button>` : '');
+  return `<button class="${cls || 'sm'}" onclick="setAlarm(${e.ev},'${e.lic}')">⏰ Alerta às ${hhmm(at)}</button>`;
 }
-function setAlarm(ev, lic, cal) {
+function setAlarm(ev, lic) {
   const p = prog(), e = p && p.entries.find(x => x.ev === ev && x.lic === lic); if (!e) return;
   const at = tms(e) - alarmLead() * 60000, d = new Date(at), title = entryName(e) + ' · ' + e.key + ' (prova ' + e.ev + ', série ' + e.heat + ', pista ' + e.lane + ')';
   if (at < Date.now() - 30000) { toast('Essa hora já passou'); return; }
-  if (isAndroid && !cal) {
-    const msg = encodeURIComponent(title);
-    const a = document.createElement('a'); a.href = 'intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=' + d.getHours() + ';i.android.intent.extra.alarm.MINUTES=' + d.getMinutes() + ';S.android.intent.extra.alarm.MESSAGE=' + msg + ';B.android.intent.extra.alarm.SKIP_UI=false;end';
-    document.body.appendChild(a); a.click(); a.remove();
-    toast('A abrir o Relógio com o alarme das ' + hhmm(at) + ' — toca em guardar. Se não abrir, usa «📅 Calendário»', 6000);
-  } else shareIcs(e, title);
+  shareIcs(e, title);
 }
 function icsDate(ms) { const d = new Date(ms), z = n => String(n).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + 'T' + z(d.getHours()) + z(d.getMinutes()) + '00'; }
 async function shareIcs(e, title) {
