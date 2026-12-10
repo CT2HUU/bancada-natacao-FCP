@@ -4,10 +4,10 @@
   {
    "season": "2026/2027",
    "file": "2026-2027.json",
-   "athletes": 238,
-   "results": 1659,
-   "meets": 2,
-   "bytes": 89996,
+   "athletes": 489,
+   "results": 2315,
+   "meets": 3,
+   "bytes": 133127,
    "updated": "2026-12-10"
   },
   {
@@ -16,7 +16,7 @@
    "athletes": 369,
    "results": 3756,
    "meets": 6,
-   "bytes": 193191,
+   "bytes": 193183,
    "updated": "2026-12-10"
   },
   {
@@ -25,7 +25,7 @@
    "athletes": 226,
    "results": 1020,
    "meets": 1,
-   "bytes": 58728,
+   "bytes": 58709,
    "updated": "2026-12-10"
   },
   {
@@ -34,7 +34,7 @@
    "athletes": 280,
    "results": 687,
    "meets": 2,
-   "bytes": 46049,
+   "bytes": 46061,
    "updated": "2026-12-10"
   }
  ]

@@ -1,4 +1,4 @@
-{"v":1,"kind":"epoca","season":"2022/2023","updated":"2026-12-10","clubs":["Famalicão","Clube Naval Povoense","CLIP Teams","Foca Quinta da Lixa CNF","Fluvial Portuense","Natacao de Valongo","Vilacondense","Colegio Efanor","Grupo Desp. Natacao V. N. Fama","Penafiel","Leixões Sport Clube","Porto","Assoc. Desportiva de Fafe","Natação Clube de Fafe","Aquatico Pacense","Vitória Sport Clube","Lousada Séc.XXI","S.Cruz do Douro","Celorico de Basto","Celorico Basto CN","Celorico Basto","Natacao da Maia","Propaganda da Natação","Ginásio Sto. Tirso","Tubaroes de Gaia","Lousada Século XXI"],"keys":["50 costas","50 livres","25 costas","25 livres","25+25 bruços-livres","25+25 costas-bruços","25+25 mariposa-costas"],"cats":["Cadetes C","Cadetes D"],"meets":[{"id":"encontro-tecnicas-alternadas-de-cadetes-c-d-2022-12-04","n":"Encontro Técnicas Alternadas de Cadetes C D","c":"Lousada","d1":"2022-12-04","d2":"2022-12-04","p":"C"},{"id":"encontro-tecnicas-combinadas-cadetes-c-d-2023-07-16","n":"Encontro Técnicas Combinadas - Cadetes C/D","c":"Lousada","d1":"2023-07-16","d2":"2023-07-16","p":"C"}],"athletes":[
+{"v":1,"kind":"epoca","season":"2022/2023","updated":"2026-12-10","clubs":["Famalicão","Clube Naval Povoense","CLIP Teams","Foca Quinta da Lixa CNF","Fluvial Portuense","Natacao de Valongo","Vilacondense","Colegio Efanor","Grupo Desp. Natacao V. N. Fama","Penafiel","Leixões Sport Clube","Porto","Assoc. Desportiva de Fafe","Natação Clube de Fafe","Aquatico Pacense","Vitória Sport Clube","Lousada Séc.XXI","S.Cruz do Douro","Celorico de Basto","Celorico Basto CN","Celorico Basto","Natacao da Maia","Propaganda da Natação","Ginásio Sto. Tirso","Associacao Tubaroes de Gaia","Lousada Século XXI"],"keys":["50 costas","50 livres","25 costas","25 livres","25+25 bruços-livres","25+25 costas-bruços","25+25 mariposa-costas"],"cats":["Cadetes C","Cadetes D"],"meets":[{"id":"encontro-tecnicas-alternadas-de-cadetes-c-d-2022-12-04","n":"Encontro Técnicas Alternadas de Cadetes C D","c":"Lousada","d1":"2022-12-04","d2":"2022-12-04","p":"C"},{"id":"encontro-tecnicas-combinadas-cadetes-c-d-2023-07-16","n":"Encontro Técnicas Combinadas - Cadetes C/D","c":"Lousada","d1":"2023-07-16","d2":"2023-07-16","p":"C"}],"athletes":[
 ["213811","Vasco Ferreira Sa",2013,"M",0],
 ["213892","Vicente Moreira Dourado",2013,"M",1],
 ["214255","Gil Frois Ribeiro",2013,"M",2],
@@ -185,7 +185,7 @@
 ["218128","Leonor Francisca Teixeira",2015,"F",16],
 ["218129","Rodrigo Manuel Melo",2015,"M",16],
 ["218134","Miguel Bernardo Marques",2014,"M",10],
-["218135","Afonso Mota Faustino",2015,"M",2],
+["218135","Afonso Mota Faustino",2015,"M",10],
 ["218139","Vasco Machado Festa",2014,"M",23],
 ["218140","Martim Monteiro Vasconcelos",2013,"M",23],
 ["218141","Joana Oliveira",2015,"F",23],
