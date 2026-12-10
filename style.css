@@ -56,3 +56,5 @@ header{display:flex;align-items:center;justify-content:space-between}#help{backg
 .tbtn{display:flex;gap:6px;align-items:center}.tbtn .big{margin:0}.tbtn .sm{margin:0}
 .tt td,.tt th{white-space:normal;padding:6px 3px;font-size:13px;vertical-align:top}.tt td:first-child{white-space:nowrap}
 @media(max-width:390px){.tabs button{font-size:12px;letter-spacing:-.2px}}
+
+nav button.dot{position:relative}nav button.dot::after{content:'';position:absolute;top:6px;left:calc(50% + 8px);width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid var(--cd)}

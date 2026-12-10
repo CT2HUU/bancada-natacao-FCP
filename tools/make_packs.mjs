@@ -7,7 +7,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here
 const require = createRequire(import.meta.url);
 const Core = require(path.join(root, 'core.js')), JSZip = require(path.join(root, 'lib', 'jszip.min.js'));
 const { DOMParser } = require('@xmldom/xmldom');
-const today = new Date().toISOString().slice(0, 10);
+const today = new Date().toISOString().slice(0, 16); // data e hora: assim a app deteta alterações no mesmo dia
 
 async function pdfLines(file) {
   const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');

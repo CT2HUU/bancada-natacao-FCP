@@ -292,6 +292,15 @@ function tacText(e, pool) {
 try { fetch('dados/tac/' + Core.season(new Date().toISOString().slice(0, 10)).replace('/', '-') + '.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { TAC = j; if (view === 'athp' || view === 'prova') render(); } }).catch(() => {}); } catch (e) {}
 
 // ---------- Épocas anteriores (pacotes publicados no GitHub) ----------
+let PKNEW = 0; // épocas já importadas que mudaram no GitHub
+async function packsCheck() {
+  if (AND || !/^https?:/.test(location.protocol) || !navigator.onLine) return;
+  try {
+    const r = await fetch('dados/epocas/index.json', { cache: 'no-cache' }); if (!r.ok) return;
+    const L = (await r.json()).epocas || [], n = L.filter(e => S.packs && S.packs[e.season] && S.packs[e.season].updated !== e.updated).length;
+    if (n !== PKNEW) { PKNEW = n; document.querySelector('nav button[data-v=data]').classList.toggle('dot', n > 0); if (view === 'data') render(); if (n) toast(n === 1 ? 'Há tempos novos de uma época: Dados → Tempos de épocas anteriores' : `Há tempos novos em ${n} épocas: Dados → Tempos de épocas anteriores`); }
+  } catch (e) {}
+}
 const PACK_DIR = 'dados/epocas/';
 let PK = [];
 async function openPacks() {
@@ -319,7 +328,7 @@ async function packImport(season) {
       const r = await fetch(PACK_DIR + e.file, { cache: 'no-cache' }); if (!r.ok) throw new Error('Não consegui descarregar ' + e.season);
       const m = Core.mergePack(S, await r.json()); addR += m.addR; addA += m.addA; S.packs[e.season] = { updated: e.updated };
     }
-    pruneMeets(); save(); busy(false); packsRender(); render(); toast(`${addR.toLocaleString('pt-PT')} tempos novos e ${addA} atletas novos ✓`);
+    pruneMeets(); save(); busy(false); packsCheck(); packsRender(); render(); toast(`${addR.toLocaleString('pt-PT')} tempos novos e ${addA} atletas novos ✓`);
   } catch (e) { busy(false); save(); packsRender(); toast(e.message || 'Erro ao importar'); }
 }
 
@@ -441,7 +450,7 @@ function vData() {
    <button class="big" onclick="$('#f-prog').click()">📄 Programa da competição (PDF)</button>
    <button class="big" onclick="$('#f-res').click()">📊 Resultados (LXF, LEF ou PDF)</button>
    <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (JSON)</button>
-   <button class="big wa" onclick="openPacks()">📚 Tempos de épocas anteriores</button>
+   <button class="big wa" onclick="openPacks()">📚 Tempos de épocas anteriores${PKNEW ? ' · 🔔 ' + PKNEW + (PKNEW === 1 ? ' atualização' : ' atualizações') : ''}</button>
    <p class="muted">Programa: para o dia da prova. Resultados: ficheiro LXF (o mais completo) ou PDF de resultados; traz todos os nadadores. Podes escolher vários ficheiros de uma vez.</p></div>
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
@@ -587,4 +596,4 @@ function tick() { const now = Date.now(); document.querySelectorAll('.cd[data-t]
 setInterval(tick, 1000);
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 try { if (!AND && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
-loadState().then(() => { applyTheme(); render(); if (window.tourAuto || typeof tourAuto === 'function') tourAuto(); });
+loadState().then(() => { applyTheme(); render(); packsCheck(); if (window.tourAuto || typeof tourAuto === 'function') tourAuto(); });
