@@ -54,6 +54,7 @@ Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o reve
    ![Convite para a família](docs/tour/09.png)
 
 9. **Cópia de segurança.** Tudo fica guardado no aparelho. Em **Dados → Exportar tudo** fazes uma cópia, que também serve para passar os dados a outro telemóvel.
+   Em **Dados → 📊 Excel dos atletas** escolhes um ou mais atletas e a app gera um ficheiro Excel com os separadores *Instruções*, *Atleta*, *Resumo* e *Bancada* (mais a folha *TAC*), com fórmulas, listas e formatação, já preenchido com os tempos. Podes partilhá-lo por WhatsApp, e-mail, OneDrive ou Google Drive. O Excel calcula ao abrir (as pré-visualizações podem aparecer em branco).
 
    ![Cópia de segurança](docs/tour/10.png)
 
@@ -88,6 +89,7 @@ O conversor junta os ficheiros novos aos pacotes que já existem, separa por ép
 | Programa (PDF do Splash Meet Manager) | Dia da prova: séries, pistas, horas; local, morada e link do Maps |
 | Resultados `.lxf` / `.lef` (Lenex) | Histórico completo de uma competição, todos os nadadores |
 | Resultados PDF (completos ou por prova) | Alternativa ao LXF |
+| Excel `.xlsx` (gerado a partir de `dados/modelo/modelo_atleta.zip` com `tools/build_modelo.py`) | Excel por atleta para partilhar |
 | Histórico `.json` | Cópia de segurança e histórico inicial |
 
 ## Para programadores

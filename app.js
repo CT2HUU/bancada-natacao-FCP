@@ -190,6 +190,48 @@ function invGen() {
 function invWA() { const t = $('#iv-txt').value; if (AND) return AND.whatsapp(t); window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); }
 function invShare() { const t = $('#iv-txt').value; if (AND) return AND.share(t); if (navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t); }
 
+// ---------- Excel por atleta (partilhar / descarregar) ----------
+let XL = { sel: [], model: null };
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const nComps = l => new Set(S.results.filter(r => r.l === l).map(r => r.m)).size;
+function openXlsx() {
+  if (AND) return toast('Esta opção precisa de internet: abre a app pelo endereço no Chrome.');
+  XL.sel = S.follow.filter(l => S.athletes[l] && nComps(l)).slice();
+  $('#modal').innerHTML = `<div class="card"><h2>📊 Excel dos atletas</h2>
+   <p class="muted">Cria um ficheiro Excel com os separadores de cada atleta (Registo, Resumo e Bancada), já preenchido com os tempos que a app tem, e partilha-o por WhatsApp, e-mail, OneDrive, Google Drive…</p>
+   <div id="xl-sel"></div><label>Juntar outro atleta<input id="xl-q" oninput="xlSug()" placeholder="escreve o nome…" autocomplete="off"></label><div id="xl-sug"></div>
+   <p class="muted">O Excel calcula o resumo e o TAC ao abrir (em pré-visualizações do WhatsApp ou do Drive pode aparecer em branco: abre no Excel ou no Google Sheets). Desclassificações, estafetas e parciais não vêm da app: acrescenta-os no Excel.</p>
+   <div class="btns"><button class="big wa" onclick="xlGo(true)">📤 Gerar e partilhar</button><button class="big" onclick="xlGo(false)">⬇ Descarregar</button><button class="sm" onclick="exClose()">Fechar</button></div></div>`;
+  $('#modal').classList.add('on'); xlRender();
+}
+function xlRender() {
+  $('#xl-sel').innerHTML = XL.sel.length ? XL.sel.map(l => `<div class="row" style="cursor:default"><div class="rb"><b>${esc(nm(l))}</b><br><span>${esc((S.athletes[l] || {}).club || '')} · ${nComps(l)} competições</span></div><button class="sm danger" onclick="XL.sel=XL.sel.filter(x=>x!=='${l}');xlRender()">✕</button></div>`).join('') : '<p class="muted">Ainda não escolheste nenhum atleta.</p>';
+}
+function xlSug() {
+  const q = Core.norm($('#xl-q').value); if (q.length < 2) { $('#xl-sug').innerHTML = ''; return; }
+  const L = Object.values(S.athletes).filter(a => !XL.sel.includes(a.lic) && Core.norm(a.name + ' ' + (a.disp || '')).includes(q) && nComps(a.lic)).sort((x, y) => (isFol(y.lic) - isFol(x.lic)) || nm(x.lic).localeCompare(nm(y.lic))).slice(0, 8);
+  $('#xl-sug').innerHTML = L.map(a => `<button class="sm" onclick="XL.sel.push('${a.lic}');$('#xl-q').value='';$('#xl-sug').innerHTML='';xlRender()">+ ${esc(nm(a.lic))} <span class="muted">${esc(a.club || '')}${a.birth ? ' · ' + a.birth.slice(0, 4) : ''}</span></button>`).join('') || '<p class="muted">Nenhum atleta com tempos encontrado.</p>';
+}
+async function xlGo(share) {
+  if (!XL.sel.length) return toast('Escolhe pelo menos um atleta.');
+  busy(true, 'A montar o Excel…'); await new Promise(r => setTimeout(r, 60));
+  try {
+    if (!XL.model) { const r = await fetch('dados/modelo/modelo_atleta.zip'); if (!r.ok) throw new Error('Não consegui obter o modelo do Excel. Precisas de internet.'); XL.model = await r.arrayBuffer(); }
+    const out = await XlsxFam.build({ S, Core, JSZip, model: XL.model, lics: XL.sel, tac: TAC });
+    const blob = await out.zip.generateAsync({ type: 'blob', mimeType: XLSX_MIME, compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    const f1 = l => Core.slug(first(l)).replace(/-/g, '_').replace(/^./, c => c.toUpperCase());
+    const name = 'Natacao_' + (XL.sel.length <= 2 ? XL.sel.map(f1).join('_') : XL.sel.length + '_atletas') + '.xlsx';
+    busy(false);
+    if (share) await shareXlsx(blob, name); else saveBlob(blob, name);
+  } catch (e) { busy(false); toast(e.message || 'Erro ao criar o Excel'); }
+}
+function saveBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); toast('Ficheiro «' + name + '» guardado nas transferências.'); }
+async function shareXlsx(blob, name) {
+  const file = new File([blob], name, { type: XLSX_MIME });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  saveBlob(blob, name); toast('Este navegador não partilha ficheiros: ficou nas transferências (abre-o e partilha a partir daí).');
+}
+
 // ---------- TAC: distância aos tempos de acesso (Zonal e Nacional) ----------
 let TAC = null;
 const tacCell = (x, withBest) => (x.best == null ? '<span class="muted">sem tempo</span>'
@@ -378,7 +420,7 @@ function vData() {
    <p class="muted">Programa: para o dia da prova. Resultados: ficheiro LXF (o mais completo) ou PDF de resultados; traz todos os nadadores. Podes escolher vários ficheiros de uma vez.</p></div>
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
-   <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro.</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo</button></div>
+   <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro.</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo</button><button class="sm" onclick="openXlsx()">📊 Excel dos atletas</button></div>
    <div class="card"><h3>Ajuda</h3><button class="sm" onclick="tourStart()">❓ Ver o tour da app</button></div>
    <div class="card"><h3>Em memória</h3><p class="muted">${Object.keys(S.athletes).length} atletas · ${S.results.length} tempos · ${ms.length} competições</p>
    ${ms.slice(0, 15).map(([id, m]) => `<div>${esc(m.name)} <span class="muted">· ${dmy(m.d1)} · ${S.results.filter(r => r.m === id).length} tempos</span></div>`).join('')}

@@ -10,7 +10,7 @@ const TOUR = [
   { t: '6 · Linha para o Excel', x: 'Com o tempo lançado, o botão <b>📋 Linha para o Excel</b> monta a linha da competição, com as colunas certas. <b>Copiar linha</b> ou <b>.xlsx</b>, e colas na folha do atleta no ficheiro da família.' },
   { t: '7 · Certificado', v: 'cert', n: 'cert', x: 'Escolhe a competição e o atleta e a app cria um <b>certificado de participação em A4</b>, com a data da competição, os tempos e os recordes pessoais. «Guardar como PDF» e está pronto a imprimir.' },
   { t: '8 · Convite para a família', v: 'home', n: 'home', x: 'No Início, <b>✉️ Convite família</b> escreve a mensagem com a piscina, a morada, o link do Google Maps, o dia e as <b>provas e horas</b> do atleta, com o pedido «cheguem mais cedo» e «confirmem a presença». Podes editar o texto e enviar por WhatsApp.' },
-  { t: '9 · Cópia de segurança', v: 'data', n: 'data', x: 'Tudo fica guardado neste aparelho. Em <b>Dados → Exportar tudo</b> fazes uma cópia, que também serve para passar os dados a outro telemóvel.<br><br>Dica: no menu do navegador escolhe <b>«Adicionar ao ecrã inicial»</b> e a app abre como uma app normal.' },
+  { t: '9 · Cópia de segurança', v: 'data', n: 'data', x: 'Tudo fica guardado neste aparelho. Em <b>Dados → Exportar tudo</b> fazes uma cópia, que também serve para passar os dados a outro telemóvel. Com <b>📊 Excel dos atletas</b> geras um Excel completo (Registo, Resumo e Bancada) de um ou mais atletas e partilhas por WhatsApp, OneDrive ou Google Drive.<br><br>Dica: no menu do navegador escolhe <b>«Adicionar ao ecrã inicial»</b> e a app abre como uma app normal.' },
   { t: 'Pronto! 🎉', x: 'Podes rever este tour quando quiseres, no botão <b>?</b> do canto superior direito.<br><br>Bons tempos para a bancada! 💙' }
 ];
 let TI = 0;
