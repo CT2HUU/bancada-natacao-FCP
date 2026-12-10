@@ -145,7 +145,7 @@ function ensureAthlete(e) {
   if (!S.athletes[e.lic]) S.athletes[e.lic] = { lic: e.lic, name: Core.titleCase(e.name), club: e.club, sex: e.sex === 'Femin.' ? 'F' : 'M' };
 }
 function meetIdOfProgram(p) { return Core.slug(p.name + ' ' + (p.d1 || '')); }
-function tinPrev() { const t = Core.parseTime($('#tin').value); $('#tprev').innerHTML = t ? '= <b>' + fmt(t) + '</b>' : ($('#tin').value ? 'Não percebi este tempo' : ''); }
+function tinPrev() { const t = Core.parseTime($('#tin').value); $('#tprev').innerHTML = t ? '= <b>' + (t >= 6000 ? Math.floor(t / 6000) + ' min ' : '') + Math.floor(t % 6000 / 100) + ' seg e ' + (t % 100) + ' centésimas</b> (' + fmt(t) + ')' : ($('#tin').value ? 'Não percebi este tempo' : ''); }
 function saveTime() {
   const e = curE(), v = Core.parseTime($('#tin').value);
   if (!v) return toast('Tempo inválido. Exemplos: 28.31 · 28,31 · 1:45.84');
