@@ -83,14 +83,55 @@ function render() {
 
 // ---------- Início: contagem decrescente ----------
 const prog = () => S.programs[S.current];
+// ---------- Ajuste de horário (adiantamentos/atrasos) + alarme ----------
+const deltaMin = () => { const p = prog(); return p && +p.delta || 0; };
+const tms = (e) => new Date(e.time).getTime() + deltaMin() * 60000;
+const hhmm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const alarmLead = () => S.alarmMin == null ? 5 : S.alarmMin;
+function setDelta(v) { const p = prog(); if (!p) return; p.delta = Math.max(-240, Math.min(240, Math.round(+v) || 0)); save(); render(); }
+function nudgeDelta(d) { setDelta(deltaMin() + d); }
+function deltaBox() {
+  const d = deltaMin();
+  return `<div class="card"><h3>⏱ Ajuste de horário</h3>
+   <p class="muted">Se a competição está adiantada (−) ou atrasada (+) face ao programa, indica aqui. Todas as horas e contagens passam a contar com isto.</p>
+   <div class="chips"><button onclick="nudgeDelta(-5)">−5</button><button onclick="nudgeDelta(-1)">−1</button>
+    <input type="number" inputmode="numeric" style="width:84px;text-align:center;font-size:18px" value="${d}" onchange="setDelta(this.value)"> <span class="muted">min</span>
+    <button onclick="nudgeDelta(1)">+1</button><button onclick="nudgeDelta(5)">+5</button>${d ? '<button onclick="setDelta(0)">Repor</button>' : ''}</div>
+   <label>Alarme: avisar quantos minutos antes da prova<input type="number" min="0" max="120" inputmode="numeric" value="${alarmLead()}" onchange="S.alarmMin=Math.max(0,+this.value||0);save();render()"></label></div>`;
+}
+const isAndroid = /android/i.test(navigator.userAgent);
+function alarmBtn(e, cls) {
+  const at = tms(e) - alarmLead() * 60000;
+  return `<button class="${cls || 'sm'}" onclick="setAlarm(${e.ev},'${e.lic}')">⏰ Alarme às ${hhmm(at)}</button>`;
+}
+function setAlarm(ev, lic) {
+  const p = prog(), e = p && p.entries.find(x => x.ev === ev && x.lic === lic); if (!e) return;
+  const at = tms(e) - alarmLead() * 60000, d = new Date(at), title = entryName(e) + ' · ' + e.key + ' (prova ' + e.ev + ', série ' + e.heat + ', pista ' + e.lane + ')';
+  if (at < Date.now() - 30000) { toast('Essa hora já passou'); return; }
+  if (isAndroid) {
+    const msg = encodeURIComponent(title);
+    location.href = 'intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=' + d.getHours() + ';i.android.intent.extra.alarm.MINUTES=' + d.getMinutes() + ';S.android.intent.extra.alarm.MESSAGE=' + msg + ';B.android.intent.extra.alarm.SKIP_UI=true;end';
+    toast('⏰ Alarme pedido para as ' + hhmm(at) + ' — confirma no Relógio');
+  } else shareIcs(e, title);
+}
+function icsDate(ms) { const d = new Date(ms), z = n => String(n).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + 'T' + z(d.getHours()) + z(d.getMinutes()) + '00'; }
+async function shareIcs(e, title) {
+  const start = tms(e), lead = alarmLead();
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Bancada FCP//PT', 'BEGIN:VEVENT', 'UID:' + Date.now() + '-' + e.ev + e.lic + '@bancada', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z',
+    'DTSTART:' + icsDate(start), 'DTEND:' + icsDate(start + 10 * 60000), 'SUMMARY:' + title.replace(/[,;]/g, ' '), 'BEGIN:VALARM', 'ACTION:AUDIO', 'TRIGGER:-PT' + lead + 'M', 'DESCRIPTION:' + title.replace(/[,;]/g, ' '), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' }), file = new File([blob], 'prova-' + e.ev + '.ics', { type: 'text/calendar;charset=utf-8' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return; } } catch (x) { if (x && x.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  toast('Abre o ficheiro descarregado para o adicionar ao Calendário');
+}
 function entryName(e) { return S.athletes[e.lic] ? nm(e.lic) : Core.titleCase(e.name); }
 const manualOf = (e) => S.results.find(r => r.l === e.lic && r.d === e.date && r.k === e.key && r.m === S.current && r.src === 'manual');
 const resultOf = (e) => S.results.find(r => r.l === e.lic && r.d === e.date && r.k === e.key && r.m === S.current);
 function entries(all) { const p = prog(); return p ? p.entries.filter(e => all ? Core.isFCP(e.club) : isFol(e.lic)).sort((a, b) => a.time.localeCompare(b.time) || a.lane - b.lane) : []; }
 function rowHtml(e, now) {
-  const t = new Date(e.time).getTime(), has = resultOf(e), past = t < now;
+  const t = tms(e), has = resultOf(e), past = t < now;
   return `<button class="row ${has ? 'done' : past ? 'past' : ''}" onclick="go('prova',{ev:${e.ev},lic:'${e.lic}'})">
-   <div class="rt"><b>${e.time.slice(11, 16)}</b><span class="cd" data-t="${t}" data-done="${has ? 1 : ''}">${has ? '✓' : Core.countdown(t - now)}</span></div>
+   <div class="rt"><b>${hhmm(t)}</b><span class="cd" data-t="${t}" data-done="${has ? 1 : ''}">${has ? '✓' : Core.countdown(t - now)}</span></div>
    <div class="rb"><b>${esc(entryName(e))}</b><br><span>${esc(e.key)} · prova ${e.ev} · série ${e.heat}/${e.heats} · pista ${e.lane}${e.seed ? ' · insc. ' + fmt(e.seed) : ''}</span></div>
    ${has ? `<div class="rr">${fmt(has.t)}</div>` : ''}</button>`;
 }
@@ -100,16 +141,18 @@ function vHome() {
    <p>Para começares, carrega o <b>PDF do programa</b> da competição (o ficheiro com as séries e as pistas).</p>
    <button class="big" onclick="$('#f-prog').click()">📄 Carregar programa (PDF)</button>
    <p class="muted">Também podes consultar o histórico e comparar atletas em «Atletas» e «Comparar». Em «Dados» carregas o histórico e os resultados de torneios anteriores.</p></div>`;
-  const now = Date.now(), L = entries(showAll), nx = L.find(e => new Date(e.time).getTime() + 60000 > now && !resultOf(e));
+  const now = Date.now(), L = entries(showAll), nx = L.find(e => tms(e) + 60000 > now && !resultOf(e));
   let h = `<div class="meet"><b>${esc(p.name)}</b><br><span>${esc(p.place)} · piscina ${p.pool === 'L' ? 'longa (50 m)' : 'curta (25 m)'}</span></div>`;
   if (nx) {
-    const t = new Date(nx.time).getTime();
+    const t = tms(nx), dl = deltaMin();
     h += `<button class="hero" onclick="go('prova',{ev:${nx.ev},lic:'${nx.lic}'})"><small>PRÓXIMA PROVA</small>
       <div class="big2 cd" data-t="${t}">${Core.countdown(t - now)}</div>
       <div><b>${esc(entryName(nx))}</b> vai nadar <b>${esc(nx.key)}</b></div>
-      <div class="muted2">série ${nx.heat}/${nx.heats} · pista ${nx.lane} · às ${nx.time.slice(11, 16)}</div>
-      <div class="muted2">Ir para a câmara de chamada às <b>${new Date(t - S.callMin * 60000).toTimeString().slice(0, 5)}</b></div></button>`;
+      <div class="muted2">série ${nx.heat}/${nx.heats} · pista ${nx.lane} · às ${hhmm(t)}${dl ? ' <small>(programa ' + nx.time.slice(11, 16) + ', ' + (dl > 0 ? '+' : '−') + Math.abs(dl) + ' min)</small>' : ''}</div>
+      <div class="muted2">Ir para a câmara de chamada às <b>${hhmm(t - S.callMin * 60000)}</b></div></button>
+      <div class="chips">${alarmBtn(nx, 'big wa')}</div>`;
   } else h += `<div class="card"><p>Sem mais provas pendentes para os atletas seguidos${L.length ? ' — vê abaixo os tempos por lançar.' : '.'}</p></div>`;
+  h += deltaBox();
   h += `<div class="chips"><button class="${!showAll ? 'on' : ''}" onclick="showAll=false;render()">Os meus atletas</button><button class="${showAll ? 'on' : ''}" onclick="showAll=true;render()">Todo o FC Porto</button><button onclick="go('prog')">Programa completo</button><button onclick="openInvite()">✉️ Convite família</button></div>`;
   return h + (L.length ? L.map(e => rowHtml(e, now)).join('') : '<p class="muted">Nenhum atleta seguido nesta competição. Escolhe «Todo o FC Porto» e abre a prova de um atleta para o seguir.</p>');
 }
@@ -124,12 +167,13 @@ function vProg() {
 const curE = () => { const p = prog(); return p && p.entries.find(e => e.ev === sub.ev && e.lic === sub.lic); };
 function vProva() {
   const e = curE(); if (!e) return '<p>Prova não encontrada.</p>';
-  const pool = prog().pool, hist = Core.history(S, e.lic, e.key, pool).filter(r => !(r.m === S.current && r.d === e.date)), an = Core.analyse(hist), t = new Date(e.time).getTime(), done = resultOf(e);
+  const pool = prog().pool, hist = Core.history(S, e.lic, e.key, pool).filter(r => !(r.m === S.current && r.d === e.date)), an = Core.analyse(hist), t = tms(e), done = resultOf(e);
   const other = Core.analyse(Core.history(S, e.lic, e.key, pool === 'C' ? 'L' : 'C'));
   let h = `<button class="back" onclick="go('home')">← Voltar</button>
-   <div class="card"><h2>${esc(entryName(e))}</h2><p><b>${esc(e.key)}</b> · ${e.sex} · prova ${e.ev}<br>Série ${e.heat}/${e.heats} · pista ${e.lane} · ${e.time.slice(11, 16)}<br><span class="cd big3" data-t="${t}" data-done="${done ? 1 : ''}">${done ? '✓ feito' : Core.countdown(t - Date.now())}</span></p>
+   <div class="card"><h2>${esc(entryName(e))}</h2><p><b>${esc(e.key)}</b> · ${e.sex} · prova ${e.ev}<br>Série ${e.heat}/${e.heats} · pista ${e.lane} · ${hhmm(t)}<br><span class="cd big3" data-t="${t}" data-done="${done ? 1 : ''}">${done ? '✓ feito' : Core.countdown(t - Date.now())}</span></p>
    <button class="sm" onclick="toggleFollow('${e.lic}')">${isFol(e.lic) ? '★ A seguir' : '☆ Seguir atleta'}</button>
    <button class="sm" onclick="go('athp',{lic:'${e.lic}'})">Ver ficha</button>
+   ${done ? '' : alarmBtn(e)}
    <p class="muted">Tempo de inscrição: <b>${e.seed ? fmt(e.seed) : 'NT (sem tempo)'}</b></p></div>`;
   h += `<div class="card"><h3>Resumo (piscina ${poolName(pool)})</h3>`;
   if (an) {
