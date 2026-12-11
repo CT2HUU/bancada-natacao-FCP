@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "programas": [
+  {
+   "id": "torneio-territorial-de-clubes-annp-infantis-2026-12-12",
+   "file": "torneio-territorial-de-clubes-annp-infantis-2026-12-12.json",
+   "name": "Torneio Territorial de Clubes ANNP - Infantis",
+   "place": "Lousada",
+   "d1": "2026-12-12",
+   "d2": "2026-12-13",
+   "pool": "C",
+   "entries": 88,
+   "athletes": 28,
+   "total": 924,
+   "bytes": 6517,
+   "updated": "2026-12-11T09:21"
+  }
+ ]
+}

@@ -417,9 +417,26 @@ const Core = (() => {
     const url = blk.find(l => /^https?:\/\//i.test(l)) || '', txt = blk.filter(l => !/^https?:\/\//i.test(l));
     return { venue: txt[0] || '', address: txt[1] || '', maps: url };
   }
+  // ---- Programas de competições publicados (dados/programas/*.json) ----
+  // Formato compacto: tabelas de chaves/escalões/clubes/atletas + linhas [ev, atleta, prova, sexo, escalão, data, 'HH:MM', série, séries, pista, seed]
+  function buildProgramPack(id, p, updated) {
+    const tab = () => { const l = [], m = new Map(); return { l, id: v => { if (v == null || v === '') return null; if (!m.has(v)) { m.set(v, l.length); l.push(v); } return m.get(v); } }; };
+    const keys = tab(), cats = tab(), clubs = tab(), aths = tab(), athRows = [];
+    const rows = p.entries.map(e => {
+      const ai = aths.id(e.lic); if (ai === athRows.length) athRows.push([e.lic, e.name, e.yob || null, clubs.id(e.club)]);
+      return [e.ev, ai, keys.id(e.key), e.sex || null, cats.id(e.cat), e.date, e.time.slice(11, 16), e.heat, e.heats, e.lane, e.seed == null ? null : e.seed];
+    });
+    return { v: 1, kind: 'programa', id, name: p.name, place: p.place || '', city: p.city || '', d1: p.d1, d2: p.d2, pool: p.pool || 'C', venue: p.venue || '', address: p.address || '', maps: p.maps || '', total: p.total || rows.length, updated,
+      keys: keys.l, cats: cats.l, clubs: clubs.l, athletes: athRows, entries: rows };
+  }
+  function openProgramPack(j) {
+    const entries = j.entries.map(r => { const a = j.athletes[r[1]];
+      return { ev: r[0], key: j.keys[r[2]], sex: r[3], cat: r[4] == null ? undefined : j.cats[r[4]], date: r[5], heat: r[7], heats: r[8], time: `${r[5]}T${r[6]}:00`, lane: r[9], name: a[1], lic: a[0], yob: a[2], club: a[3] == null ? '' : j.clubs[a[3]], seed: r[10] }; });
+    return { name: j.name, place: j.place, city: j.city, d1: j.d1, d2: j.d2, pool: j.pool || 'C', entries, total: j.total, venue: j.venue, address: j.address, maps: j.maps };
+  }
   // Texto de convite para a família. o = {nome, fem, meet, place, addr, events:[{date:'aaaa-mm-dd', time:'HH:MM', key}]}
   const URLRE = /\S*(https?:\/\/|goo\.gl|maps\.app|google\.[a-z.]+\/maps)\S*/gi;
-  const noUrl = t => String(t || '').replace(URLRE, '').replace(/\s*[·,;:-]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  const noUrl = t => String(t || '').replace(URLRE, '').replace(/[\s·,;:\-–>]+$/, '').replace(/\s{2,}/g, ' ').trim();
   const urlIn = t => (String(t || '').match(URLRE) || [])[0] || '';
   // motivo da desclassificação em texto curto: tira o código inicial («6.2 - ») e a referência final («- SW 6.2»)
   const dsqWhy = w => String(w || '').replace(/^\s*[\d.]+\s*[-–]\s*/, '').replace(/[\s.\-–]*SW\s*[\d.]+(?:\s*\/\s*SW\s*[\d.]+)*(?:,.*)?$/i, '').replace(/\s*\.\.\.\s*/g, ' ').replace(/^O\(A\) nadador\(a\)/i, 'Nadador(a)').replace(/\s{2,}/g, ' ').trim();
@@ -444,6 +461,6 @@ const Core = (() => {
     return t;
   }
 
-  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, dsqWhy, noUrl, urlIn, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
+  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, dsqWhy, buildProgramPack, openProgramPack, noUrl, urlIn, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

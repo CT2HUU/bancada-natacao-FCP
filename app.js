@@ -357,13 +357,16 @@ function tacText(e, pool) {
 try { fetch('dados/tac/' + Core.season(new Date().toISOString().slice(0, 10)).replace('/', '-') + '.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { TAC = j; if (view === 'athp' || view === 'prova') render(); } }).catch(() => {}); } catch (e) {}
 
 // ---------- Épocas anteriores (pacotes publicados no GitHub) ----------
+let PG = [], PGNEW = 0, PGFRESH = 0; // programas publicados: lista, atualizados e ainda não importados
 let PKNEW = 0; // épocas já importadas que mudaram no GitHub
 async function packsCheck() {
   if (AND || !/^https?:/.test(location.protocol) || !navigator.onLine) return;
   try {
     const r = await fetch('dados/epocas/index.json', { cache: 'no-cache' }); if (!r.ok) return;
     const L = (await r.json()).epocas || [], n = L.filter(e => S.packs && S.packs[e.season] && S.packs[e.season].updated !== e.updated).length;
-    if (n !== PKNEW) { PKNEW = n; document.querySelector('nav button[data-v=data]').classList.toggle('dot', n > 0); if (view === 'data') render(); if (n) toast(n === 1 ? 'Há tempos novos de uma época: Dados → Tempos de épocas anteriores' : `Há tempos novos em ${n} épocas: Dados → Tempos de épocas anteriores`); }
+    try { const pr = await fetch('dados/programas/index.json', { cache: 'no-cache' }); if (pr.ok) { const P = (await pr.json()).programas || []; PG = P; const nn = P.filter(e => S.progPacks && S.progPacks[e.id] && S.progPacks[e.id].updated !== e.updated).length, nw = P.filter(e => !S.progPacks || !S.progPacks[e.id]).length; if (nn !== PGNEW || nw !== PGFRESH) { PGNEW = nn; PGFRESH = nw; if (view === 'data') render(); if (nn) toast(nn === 1 ? 'Há um programa atualizado: Dados → Programas de competições' : `Há ${nn} programas atualizados: Dados → Programas de competições`); } } } catch (e) {}
+    document.querySelector('nav button[data-v=data]').classList.toggle('dot', n > 0 || PGNEW > 0);
+    if (n !== PKNEW) { PKNEW = n; document.querySelector('nav button[data-v=data]').classList.toggle('dot', n > 0 || PGNEW > 0); if (view === 'data') render(); if (n) toast(n === 1 ? 'Há tempos novos de uma época: Dados → Tempos de épocas anteriores' : `Há tempos novos em ${n} épocas: Dados → Tempos de épocas anteriores`); }
   } catch (e) {}
 }
 const PACK_DIR = 'dados/epocas/';
@@ -395,6 +398,41 @@ async function packImport(season) {
     }
     pruneMeets(); save(); busy(false); packsCheck(); packsRender(); render(); toast(`${addR.toLocaleString('pt-PT')} tempos novos, ${addD} desclassificações e ${addA} atletas novos ✓`);
   } catch (e) { busy(false); save(); packsRender(); toast(e.message || 'Erro ao importar'); }
+}
+
+// ---------- Programas de competições (pacotes publicados no GitHub) ----------
+const PROG_DIR = 'dados/programas/';
+async function openProgs() {
+  if (AND) return toast('Esta opção precisa de internet: abre a app pelo endereço no Chrome.');
+  $('#modal').innerHTML = '<div class="card"><h2>📅 Programas de competições</h2><p class="muted">A carregar a lista…</p><div class="btns"><button class="sm" onclick="exClose()">Fechar</button></div></div>';
+  $('#modal').classList.add('on');
+  try { const r = await fetch(PROG_DIR + 'index.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); PG = (await r.json()).programas || []; progsRender(); }
+  catch (e) { $('#modal').innerHTML = '<div class="card"><h2>📅 Programas de competições</h2><p class="bad">Não consegui obter a lista. Precisas de internet e de abrir a app pelo endereço do navegador.</p><div class="btns"><button class="sm" onclick="exClose()">Fechar</button></div></div>'; }
+}
+function progsRender() {
+  S.progPacks = S.progPacks || {};
+  const st = e => !S.progPacks[e.id] ? 'new' : S.progPacks[e.id].updated === e.updated ? 'ok' : 'upd';
+  $('#modal').innerHTML = `<div class="card"><h2>📅 Programas de competições</h2>
+   <p class="muted">Programas oficiais já tratados (só as entradas do FC Porto). Ao importar, a competição fica ativa. O ajuste de horário que tiveres feito mantém-se.</p>
+   ${PG.length ? PG.map(e => { const s = st(e); return `<div class="row" style="cursor:default"><div class="rb"><b>${esc(e.name)}</b><br><span>${esc(Core.dataExtenso(e.d1, e.d2))}${e.place ? ' · ' + esc(e.place) : ''} · ${e.entries} entradas · ${e.athletes} atletas${S.current === e.id ? ' · <b>ativa</b>' : ''}</span></div>
+     ${s === 'ok' ? `<button class="sm" onclick="progImport('${e.id}')">Abrir</button>` : `<button class="sm" onclick="progImport('${e.id}')">${s === 'upd' ? 'Atualizar' : 'Importar'}</button>`}</div>`; }).join('') : '<p class="muted">Ainda não há programas publicados.</p>'}
+   <div class="btns"><button class="sm" onclick="exClose()">Fechar</button></div></div>`;
+}
+function applyProgramPack(j, mark) {
+  const id = j.id || Core.slug(j.name + ' ' + (j.d1 || '')), p = Core.openProgramPack(j), old = S.programs[id];
+  resolveSynthetic(p.entries.map(e => ({ lic: e.lic, name: e.name, club: e.club })));
+  S.programs[id] = Object.assign({}, p, old ? { pool: old.pool || p.pool, delta: old.delta } : {});
+  if (mark !== false) { S.progPacks = S.progPacks || {}; S.progPacks[id] = { updated: j.updated }; }
+  S.current = id; return { id, n: p.entries.length, fol: p.entries.filter(e => isFol(e.lic)).length };
+}
+async function progImport(id) {
+  const e = PG.find(x => x.id === id); if (!e) return;
+  busy(true, 'A importar…');
+  try {
+    const r = await fetch(PROG_DIR + e.file, { cache: 'no-cache' }); if (!r.ok) throw new Error('Não consegui descarregar o programa');
+    const m = applyProgramPack(await r.json()); pruneMeets(); save(); busy(false); packsCheck(); exClose(); go('home');
+    toast(`${m.n} entradas do FC Porto (${m.fol} dos seguidos) ✓`);
+  } catch (x) { busy(false); toast(x.message || 'Erro ao importar'); }
 }
 
 // ---------- Atletas ----------
@@ -553,6 +591,7 @@ function vData() {
    <button class="big" onclick="$('#f-prog').click()">📄 Programa da competição (PDF)</button>
    <button class="big" onclick="$('#f-res').click()">📊 Resultados (LXF, LEF ou PDF)</button>
    <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (JSON)</button>
+   <button class="big wa" onclick="openProgs()">📅 Programas de competições${PGNEW ? ' · 🔔 ' + PGNEW + (PGNEW === 1 ? ' atualização' : ' atualizações') : PGFRESH ? ' · ' + PGFRESH + (PGFRESH === 1 ? ' novo' : ' novos') : ''}</button>
    <button class="big wa" onclick="openPacks()">📚 Tempos de épocas anteriores${PKNEW ? ' · 🔔 ' + PKNEW + (PKNEW === 1 ? ' atualização' : ' atualizações') : ''}</button>
    <p class="muted">Programa: para o dia da prova. Resultados: ficheiro LXF (o mais completo) ou PDF de resultados; traz todos os nadadores. Podes escolher vários ficheiros de uma vez.</p></div>
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
@@ -637,6 +676,7 @@ async function importResults(files) {
 async function importJson(file) {
   try {
     const j = JSON.parse(await file.text());
+    if (j.kind === 'programa' && j.entries && j.athletes) { const m = applyProgramPack(j, false); pruneMeets(); save(); render(); toast(`Programa carregado: ${m.n} entradas do FC Porto (${m.fol} dos seguidos) ✓`); return; }
     if (j.kind === 'historico' || (j.athletes && Array.isArray(j.results))) {  // histórico (lista) ou cópia de segurança exportada (objeto)
       const ath = {}; (Array.isArray(j.athletes) ? j.athletes : Object.values(j.athletes)).forEach(a => ath[a.lic] = a);
       const known = new Set(S.results.map(Core.resKeyOf)); let add = 0, addD = 0;

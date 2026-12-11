@@ -97,3 +97,14 @@ O conversor junta os ficheiros novos aos pacotes que já existem, separa por ép
 ## Para programadores
 
 HTML/JS simples, sem build. `core.js` (leitura de ficheiros e lógica), `app.js` (interface), `tour.js` (tour guiado), `sw.js` (offline), `lib/` (pdf.js e JSZip), `dados/epocas/` (pacotes por época), `dados/tac/` (tempos de admissão) e `tools/` (conversor de resultados em pacotes). Para testar localmente: `python3 -m http.server` na pasta e abrir `http://localhost:8000`.
+
+
+## Programas de competições (dados/programas/)
+
+Além dos tempos por época, os **programas** (séries e pistas) podem ser publicados já tratados:
+
+```
+cd tools && node make_programs.mjs [--pool=C|L] programa.pdf
+```
+
+Cria `dados/programas/<competição>.json` (só as entradas do FC Porto, em formato compacto) e atualiza o `index.json`. Na app: **Dados → 📅 Programas de competições** (importar/abrir; aviso 🔔 quando um programa já importado muda). O mesmo ficheiro `.json` também pode ser carregado diretamente em *Dados → histórico/cópia de segurança (JSON)*.
