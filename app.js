@@ -233,7 +233,15 @@ async function appUpdate() {
   } catch (e) {}
   location.href = location.pathname + '?u=' + Date.now();
 }
-async function appVer() { try { const k = (await caches.keys()).filter(x => x.startsWith('bancada-')).sort().pop(); const el = $('#app-ver'); if (el) el.textContent = k ? 'Versão ' + k.replace('bancada-', '') : ''; } catch (e) {} }
+async function appVer() {
+  try {
+    const k = (await caches.keys()).filter(x => x.startsWith('bancada-')).sort((a, b) => parseInt(a.slice(9)) - parseInt(b.slice(9))).pop(), el = $('#app-ver'); if (!el) return;
+    const mine = k ? k.replace('bancada-', '') : ''; el.textContent = mine ? 'Instalada neste telemóvel: ' + mine : '';
+    if (!mine || !navigator.onLine || AND) return;
+    const t = await (await fetch('sw.js', { cache: 'no-store' })).text(), m = /bancada-(v\d+)/.exec(t); if (!m) return;
+    el.innerHTML = 'Instalada neste telemóvel: <b>' + mine + '</b> · Última disponível: <b>' + m[1] + '</b> ' + (parseInt(m[1].slice(1)) > parseInt(mine.slice(1)) ? '— <b class="bad">há uma versão mais recente: toca em «Atualizar agora»</b>' : '<span class="ok">✓ estás na mais recente</span>');
+  } catch (e) {}
+}
 function tinPrev() { const t = Core.parseTime($('#tin').value); $('#tprev').innerHTML = t ? '= <b>' + (t >= 6000 ? Math.floor(t / 6000) + ' min ' : '') + Math.floor(t % 6000 / 100) + ' seg e ' + (t % 100) + ' centésimas</b> (' + fmt(t) + ')' : ($('#tin').value ? 'Não percebi este tempo' : ''); }
 function saveTime() {
   const e = curE(), v = Core.parseTime($('#tin').value);
