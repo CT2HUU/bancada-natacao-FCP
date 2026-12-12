@@ -101,6 +101,15 @@ const Core = (() => {
     if (!L) { const m = new Map(); ((p && p.entries) || []).forEach(e => { const k = e.ev + '/' + e.heat; if (!m.has(k)) m.set(k, { ev: e.ev, key: e.key, sex: e.sex, cat: e.cat, date: e.date, heat: e.heat, heats: e.heats, time: e.time }); }); L = [...m.values()]; }
     return L.slice().sort((a, b) => a.time.localeCompare(b.time) || a.ev - b.ev || a.heat - b.heat);
   }
+  // Lenex: provas combinadas vêm com stroke="UNKNOWN" — usar o nome ("25m Mariposa + 25m Costas") para obter "25+25 mariposa-costas"
+  function lenexKey(sw) {
+    const st = (sw.getAttribute('stroke') || '').toUpperCase(), nm = sw.getAttribute('name') || '';
+    if (st === 'UNKNOWN' || !st) {
+      const m = /(\d+)\s*m?\s*([A-Za-zÀ-ú]+)\s*(?:\+|\/|&|\be\b)\s*(\d+)\s*m?\s*([A-Za-zÀ-ú]+)/i.exec(nm);
+      if (m && STROKE[norm(m[2])] && STROKE[norm(m[4])]) return `${m[1]}+${m[3]} ${STROKE[norm(m[2])]}-${STROKE[norm(m[4])]}`;
+    }
+    return evKey(sw.getAttribute('distance'), sw.getAttribute('stroke'));
+  }
   function parseHeader(lines) {
     let name = '', place = '';
     for (let i = 0; i < lines.length; i++) {
@@ -171,7 +180,7 @@ const Core = (() => {
       const d = se.getAttribute('date'); if (d) dates.push(d);
       for (const ev of all(se, 'EVENT')) {
         const sw = all(ev, 'SWIMSTYLE')[0]; if (!sw) continue;
-        events[ev.getAttribute('eventid')] = { relay: +(sw.getAttribute('relaycount') || 1), key: evKey(sw.getAttribute('distance'), sw.getAttribute('stroke')), date: d, sex: ev.getAttribute('gender') };
+        events[ev.getAttribute('eventid')] = { relay: +(sw.getAttribute('relaycount') || 1), key: lenexKey(sw), date: d, sex: ev.getAttribute('gender') };
       }
     }
     dates.sort();
