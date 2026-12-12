@@ -91,15 +91,49 @@ const alarmLead = () => S.alarmMin == null ? 5 : S.alarmMin;
 function setDelta(v) { const p = prog(); if (!p) return; p.delta = Math.max(-240, Math.min(240, Math.round(+v) || 0)); save(); render(); }
 function nudgeDelta(d) { setDelta(deltaMin() + d); }
 let adjOpen = false;
+// Série que (com o desvio atual) está a decorrer agora: a última cuja hora ajustada já passou, no dia de hoje
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function seriesToday() { const L = Core.seriesOf(prog()), td = L.filter(x => x.date === todayISO()); return td.length ? td : L; }
+const serT = x => new Date(x.time).getTime();
+const serLbl = x => `Prova ${x.ev}, Série ${x.heat}`;
+const serDesc = x => `${x.sex ? x.sex.replace(/\.$/, '') + ' ' : ''}${x.key}${x.cat ? ' ' + x.cat : ''}`;
+function nowSeriesHtml() {
+  const L = seriesToday(); if (!L.length) return '<span class="muted">Sem séries no programa.</span>';
+  const now = Date.now(), dm = deltaMin() * 60000;
+  if (L[0].date !== todayISO()) return `<span class="muted">A competição não é hoje (${esc(dmy(L[0].date))}).</span>`;
+  let i = -1; L.forEach((x, j) => { if (serT(x) + dm <= now) i = j; });
+  if (i < 0) return `Ainda não começou · 1.ª série (${esc(serLbl(L[0]))}) às <b>${hhmm(serT(L[0]) + dm)}</b>`;
+  const c = L[i], nx = L[i + 1];
+  if (!nx && now - (serT(c) + dm) > 15 * 60000) return 'Programa do dia terminado.';
+  return `Está a decorrer a <b>${esc(serLbl(c))}</b> <span class="muted">(${esc(serDesc(c))})</span>${nx ? `<br><span class="muted">A seguir: ${esc(serLbl(nx))} às ${hhmm(serT(nx) + dm)}</span>` : ''}`;
+}
+// Escolher a série que está a começar → desvio = hora atual − hora prevista dessa série
+function pickSeries(v) {
+  if (v === '') return; const L = seriesToday(), x = L[+v]; if (!x) return;
+  const d = Math.round((Date.now() - serT(x)) / 60000);
+  if (Math.abs(d) > 240) { toast('Desvio de ' + d + ' min — demasiado grande. Confirma a série escolhida.'); render(); return; }
+  setDelta(d); toast(serLbl(x) + ' a começar às ' + hhmm(Date.now()) + ' → ' + (d ? (d > 0 ? 'atrasada ' : 'adiantada ') + Math.abs(d) + ' min' : 'a horas') );
+}
 function deltaBox() {
   const d = deltaMin(), sm = d ? (d > 0 ? '+' : '−') + Math.abs(d) + ' min' : 'sem ajuste';
   const head = `<button class="adjh" onclick="adjOpen=!adjOpen;render()"><b>⏱ Ajuste de horário</b><span>${sm} ${adjOpen ? '▴' : '▾'}</span></button>`;
   if (!adjOpen) return `<div class="card adj">${head}</div>`;
+  const L = seriesToday(), now = Date.now();
+  // pré-seleciona a série prevista mais próxima da hora atual (com o desvio atual)
+  let near = -1, bd = Infinity; L.forEach((x, j) => { const g = Math.abs(serT(x) + d * 60000 - now); if (g < bd) { bd = g; near = j; } });
+  const opts = L.map((x, j) => `<option value="${j}">${x.time.slice(11, 16)} · P${x.ev} S${x.heat}/${x.heats} · ${esc(serDesc(x))}</option>`).join('');
+  const partial = !(prog().series && prog().series.length);
   return `<div class="card adj">${head}
-   <p class="muted">Se a competição está adiantada (−) ou atrasada (+) face ao programa, indica aqui. Todas as horas e contagens passam a contar com isto.</p>
-   <div class="chips"><button onclick="nudgeDelta(-5)">−5</button><button onclick="nudgeDelta(-1)">−1</button>
-    <input type="number" inputmode="numeric" style="width:84px;text-align:center;font-size:18px" value="${d}" onchange="setDelta(this.value)"> <span class="muted">min</span>
-    <button onclick="nudgeDelta(1)">+1</button><button onclick="nudgeDelta(5)">+5</button>${d ? '<button onclick="setDelta(0)">Repor</button>' : ''}</div>
+   <p class="muted">Adiantada (−) ou atrasada (+) face ao programa. Todas as horas e contagens passam a contar com isto.</p>
+   <p class="adjlbl">1 · Por minutos</p>
+   <div class="adjrow"><button onclick="nudgeDelta(-5)">−5</button><button onclick="nudgeDelta(-1)">−1</button>
+    <span class="adjx"><input type="number" inputmode="numeric" value="${d}" onchange="setDelta(this.value)"><small>min</small></span>
+    <button onclick="nudgeDelta(1)">+1</button><button onclick="nudgeDelta(5)">+5</button></div>
+   <div class="adjnow">${nowSeriesHtml()}${d ? ' <button class="sm" onclick="setDelta(0)">Repor</button>' : ''}</div>
+   <p class="adjlbl">2 · Pela série que está a começar agora</p>
+   <select onchange="pickSeries(this.value)"><option value="">Escolhe a prova/série que está a começar…</option>${opts}</select>
+   ${near >= 0 ? `<p class="muted" style="margin:2px 0 8px">Mais provável agora: ${esc(serLbl(L[near]))} (prevista ${L[near].time.slice(11, 16)}).</p>` : ''}
+   ${partial ? '<p class="muted" style="margin:2px 0 8px">Só aparecem as séries com atletas do FC Porto. Para teres todas, volta a carregar o PDF do programa.</p>' : ''}
    <label>Alarme: avisar quantos minutos antes da prova<input type="number" min="0" max="120" inputmode="numeric" value="${alarmLead()}" onchange="S.alarmMin=Math.max(0,+this.value||0);save();render()"></label></div>`;
 }
 const isAndroid = /android/i.test(navigator.userAgent);
@@ -661,7 +695,7 @@ async function importProgram(file) {
     if (!r.entries.length) throw new Error('Não encontrei séries neste PDF. É o PDF «Programa/Startlist»?');
     const fcp = r.entries.filter(e => Core.isFCP(e.club)); resolveSynthetic(fcp.map(e => ({ lic: e.lic, name: e.name, club: e.club })));
     const id = Core.slug(r.name + ' ' + (r.d1 || '')), old = S.programs[id];
-    S.programs[id] = { name: r.name, place: r.place, city: r.city, d1: r.d1, d2: r.d2, pool: old ? old.pool : 'C', entries: fcp, total: r.entries.length, venue: vn.venue, address: vn.address, maps: (L.maps && L.maps[0]) || vn.maps };
+    S.programs[id] = { name: r.name, place: r.place, city: r.city, d1: r.d1, d2: r.d2, pool: old ? old.pool : 'C', entries: fcp, series: r.series, total: r.entries.length, venue: vn.venue, address: vn.address, maps: (L.maps && L.maps[0]) || vn.maps };
     S.current = id; save(); busy(false); go('home');
     toast(`${fcp.length} entradas do FC Porto (${fcp.filter(e => isFol(e.lic)).length} dos seguidos) ✓`);
   } catch (e) { busy(false); toast(e.message || 'Erro a ler o PDF'); }

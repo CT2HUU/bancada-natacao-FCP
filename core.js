@@ -57,7 +57,7 @@ const Core = (() => {
   function parseProgram(lines) {
     lines = lines.map(l => l.replace(/ /g, ' ').replace(/\s+$/, ''));
     const head = parseHeader(lines);
-    const entries = [], events = {};
+    const entries = [], events = {}, series = [];
     let cur = null, heat = null, m;
     const reEv = /^\s*Prova\s+(\d+)\s*,?\s*(Masc\.|Femin\.|Misto)\s*,?\s+(\d+)\s*m\s+(\S+)\s*(.*)$/i;
     const reDate = /^\s*(\d\d)\/(\d\d)\/(\d{4})\s*-\s*(\d{1,2}):(\d\d)/;
@@ -76,7 +76,12 @@ const Core = (() => {
       }
       if (!cur) continue;
       if ((m = reDate.exec(l))) { cur.date = `${m[3]}-${m[2]}-${m[1]}`; continue; }
-      if ((m = reHeat.exec(l))) { heat = { n: +m[1], of: +m[2], hh: m[3], mm: m[4] }; continue; }
+      if ((m = reHeat.exec(l))) {
+        heat = { n: +m[1], of: +m[2], hh: m[3], mm: m[4] };
+        // todas as séries do programa (de todos os clubes) — usadas para acertar o desvio de horário
+        if (cur.date && !series.some(x => x.ev === cur.no && x.heat === heat.n)) series.push({ ev: cur.no, key: cur.key, sex: cur.sex, cat: cur.cat, date: cur.date, heat: heat.n, heats: heat.of, time: `${cur.date}T${heat.hh}:${heat.mm}:00` });
+        continue;
+      }
       if (heat && (m = reEnt.exec(l))) {
         entries.push({
           ev: cur.no, key: cur.key, sex: cur.sex, cat: cur.cat, date: cur.date,
@@ -86,7 +91,13 @@ const Core = (() => {
       }
     }
     const dates = entries.map(e => e.date).filter(Boolean).sort();
-    return { name: head.name, place: head.place, city: head.city, d1: dates[0], d2: dates[dates.length - 1], entries };
+    return { name: head.name, place: head.place, city: head.city, d1: dates[0], d2: dates[dates.length - 1], entries, series };
+  }
+  // Lista das séries previstas (ordenadas por hora). Programas antigos sem «series»: deduz das entradas guardadas.
+  function seriesOf(p) {
+    let L = p && p.series && p.series.length ? p.series : null;
+    if (!L) { const m = new Map(); ((p && p.entries) || []).forEach(e => { const k = e.ev + '/' + e.heat; if (!m.has(k)) m.set(k, { ev: e.ev, key: e.key, sex: e.sex, cat: e.cat, date: e.date, heat: e.heat, heats: e.heats, time: e.time }); }); L = [...m.values()]; }
+    return L.slice().sort((a, b) => a.time.localeCompare(b.time) || a.ev - b.ev || a.heat - b.heat);
   }
   function parseHeader(lines) {
     let name = '', place = '';
@@ -426,13 +437,17 @@ const Core = (() => {
       const ai = aths.id(e.lic); if (ai === athRows.length) athRows.push([e.lic, e.name, e.yob || null, clubs.id(e.club)]);
       return [e.ev, ai, keys.id(e.key), e.sex || null, cats.id(e.cat), e.date, e.time.slice(11, 16), e.heat, e.heats, e.lane, e.seed == null ? null : e.seed];
     });
-    return { v: 1, kind: 'programa', id, name: p.name, place: p.place || '', city: p.city || '', d1: p.d1, d2: p.d2, pool: p.pool || 'C', venue: p.venue || '', address: p.address || '', maps: p.maps || '', total: p.total || rows.length, updated,
+    const ser = (p.series || []).map(x => [x.ev, keys.id(x.key), x.sex || null, cats.id(x.cat), x.date, x.time.slice(11, 16), x.heat, x.heats]);
+    const o = { v: 1, kind: 'programa', id, name: p.name, place: p.place || '', city: p.city || '', d1: p.d1, d2: p.d2, pool: p.pool || 'C', venue: p.venue || '', address: p.address || '', maps: p.maps || '', total: p.total || rows.length, updated,
       keys: keys.l, cats: cats.l, clubs: clubs.l, athletes: athRows, entries: rows };
+    if (ser.length) o.series = ser;
+    return o;
   }
   function openProgramPack(j) {
     const entries = j.entries.map(r => { const a = j.athletes[r[1]];
       return { ev: r[0], key: j.keys[r[2]], sex: r[3], cat: r[4] == null ? undefined : j.cats[r[4]], date: r[5], heat: r[7], heats: r[8], time: `${r[5]}T${r[6]}:00`, lane: r[9], name: a[1], lic: a[0], yob: a[2], club: a[3] == null ? '' : j.clubs[a[3]], seed: r[10] }; });
-    return { name: j.name, place: j.place, city: j.city, d1: j.d1, d2: j.d2, pool: j.pool || 'C', entries, total: j.total, venue: j.venue, address: j.address, maps: j.maps };
+    const series = (j.series || []).map(r => ({ ev: r[0], key: j.keys[r[1]], sex: r[2], cat: r[3] == null ? undefined : j.cats[r[3]], date: r[4], time: `${r[4]}T${r[5]}:00`, heat: r[6], heats: r[7] }));
+    return { name: j.name, place: j.place, city: j.city, d1: j.d1, d2: j.d2, pool: j.pool || 'C', entries, series, total: j.total, venue: j.venue, address: j.address, maps: j.maps };
   }
   // Texto de convite para a família. o = {nome, fem, meet, place, addr, events:[{date:'aaaa-mm-dd', time:'HH:MM', key}]}
   const URLRE = /\S*(https?:\/\/|goo\.gl|maps\.app|google\.[a-z.]+\/maps)\S*/gi;
@@ -461,6 +476,6 @@ const Core = (() => {
     return t;
   }
 
-  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, dsqWhy, buildProgramPack, openProgramPack, noUrl, urlIn, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
+  return { escalao, pad, norm, titleCase, parseTime, fmt, fmtSec, countdown, evKey, evOrder, EXCEL_EVENTS, EXCEL_HEADERS, isFCP, slug, parseProgram, seriesOf, parseResultsPdf, parseLenex, readLenexFile, newState, mergeImport, history, bests, analyse, message, excelRow, rowCells, season, dmy, resKeyOf, dataExtenso, diaSemana, invite, dsqWhy, buildProgramPack, openProgramPack, noUrl, urlIn, parseVenue, buildPacks, mergePack, tacGroupOf, tacEval, tacLines };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
