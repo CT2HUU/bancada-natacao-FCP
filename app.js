@@ -121,7 +121,7 @@ function deltaBox() {
   const L = seriesToday(), now = Date.now();
   // pré-seleciona a série prevista mais próxima da hora atual (com o desvio atual)
   let near = -1, bd = Infinity; L.forEach((x, j) => { const g = Math.abs(serT(x) + d * 60000 - now); if (g < bd) { bd = g; near = j; } });
-  const opts = L.map((x, j) => `<option value="${j}">${x.time.slice(11, 16)} · P${x.ev} S${x.heat}/${x.heats} · ${esc(serDesc(x))}</option>`).join('');
+  const opts = L.map((x, j) => `<option value="${j}">Prova ${x.ev} · Série ${x.heat}/${x.heats} · ${esc(serDesc(x))}</option>`).join('');
   const partial = !(prog().series && prog().series.length);
   return `<div class="card adj">${head}
    <p class="muted">Adiantada (−) ou atrasada (+) face ao programa. Todas as horas e contagens passam a contar com isto.</p>
@@ -132,7 +132,7 @@ function deltaBox() {
    <div class="adjnow">${nowSeriesHtml()}${d ? ' <button class="sm" onclick="setDelta(0)">Repor</button>' : ''}</div>
    <p class="adjlbl">2 · Pela série que está a começar agora</p>
    <select onchange="pickSeries(this.value)"><option value="">Escolhe a prova/série que está a começar…</option>${opts}</select>
-   ${near >= 0 ? `<p class="muted" style="margin:2px 0 8px">Mais provável agora: ${esc(serLbl(L[near]))} (prevista ${L[near].time.slice(11, 16)}).</p>` : ''}
+   ${near >= 0 ? `<p class="muted" style="margin:2px 0 8px">Mais provável agora: ${esc(serLbl(L[near]))}.</p>` : ''}
    ${partial ? '<p class="muted" style="margin:2px 0 8px">Só aparecem as séries com atletas do FC Porto. Para teres todas, volta a carregar o PDF do programa.</p>' : ''}
    <label>Alarme: avisar quantos minutos antes da prova<input type="number" min="0" max="120" inputmode="numeric" value="${alarmLead()}" onchange="S.alarmMin=Math.max(0,+this.value||0);save();render()"></label></div>`;
 }
