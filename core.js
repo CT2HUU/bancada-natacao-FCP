@@ -105,7 +105,7 @@ const Core = (() => {
   function lenexKey(sw) {
     const st = (sw.getAttribute('stroke') || '').toUpperCase(), nm = sw.getAttribute('name') || '';
     if (st === 'UNKNOWN' || !st) {
-      const m = /(\d+)\s*m?\s*([A-Za-zÀ-ú]+)\s*(?:\+|\/|&|\be\b)\s*(\d+)\s*m?\s*([A-Za-zÀ-ú]+)/i.exec(nm);
+      const m = /(\d+)\s*(?:m\b)?\s*([A-Za-zÀ-ú]+)\s*(?:\+|\/|&|\be\b)\s*(\d+)\s*(?:m\b)?\s*([A-Za-zÀ-ú]+)/i.exec(nm);
       if (m && STROKE[norm(m[2])] && STROKE[norm(m[4])]) return `${m[1]}+${m[3]} ${STROKE[norm(m[2])]}-${STROKE[norm(m[4])]}`;
     }
     return evKey(sw.getAttribute('distance'), sw.getAttribute('stroke'));
@@ -382,7 +382,7 @@ const Core = (() => {
         while (row.length > 6 && row[row.length - 1] == null) row.pop();
         return row;
       });
-      const whys = tab(), dsqRows = (dby[sea] || []).slice().sort((a, b) => a.d.localeCompare(b.d) || a.m.localeCompare(b.m) || a.l.localeCompare(b.l) || a.k.localeCompare(b.k) || a.c.localeCompare(b.c))
+      const whys = tab(), dsqRows = (dby[sea] || []).slice().sort((a, b) => a.d.localeCompare(b.d) || a.m.localeCompare(b.m) || a.l.localeCompare(b.l) || a.k.localeCompare(b.k) || (a.c || '').localeCompare(b.c || ''))
         .map(x => { const row = [x.l, x.d, keys.id(x.k), x.c, meets.id(x.m), whys.id(dsqWhy(x.why) || null)]; if (row[5] == null) row.pop(); return row; });
       out[sea] = { v: 1, kind: 'epoca', season: sea, updated,
         clubs: clubs.l, keys: keys.l, cats: cats.l,
