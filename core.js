@@ -401,6 +401,12 @@ const Core = (() => {
       else { if (!ex.birth && by) ex.birth = String(by); if (!ex.sex && sex) ex.sex = sex; if (!ex.club && ci != null) ex.club = p.clubs[ci]; }
       return l;
     });
+    // limpeza: provas combinadas antigas guardadas como "50 unknown" (agora o pacote traz a prova certa)
+    const ids = new Set(p.meets.map(m => m.id));
+    if (!p.keys.some(k => / unknown$/.test(k))) {
+      S.results = S.results.filter(r => !(ids.has(r.m) && / unknown$/.test(r.k || '') && r.src !== 'manual'));
+      S.dsq = (S.dsq || []).filter(x => !(ids.has(x.m) && / unknown$/.test(x.k || '')));
+    }
     const known = new Map(S.results.map((r, i) => [resKeyOf(r), i]));
     for (const r of p.results) {
       const n = { l: lic[r[0]], d: r[1], k: p.keys[r[2]], c: r[3], t: r[4], m: p.meets[r[5]].id, src: 'pack', p: r[6] || null, pg: r[7] || null, pt: r[8] || null, cat: r[9] == null ? null : p.cats[r[9]] };
@@ -418,6 +424,9 @@ const Core = (() => {
       if (dIdx.has(k)) { const o = S.dsq[dIdx.get(k)]; if (!o.why && n.why) o.why = n.why; }
       else { S.dsq.push(n); dIdx.set(k, S.dsq.length - 1); addD++; }
     }
+    // desclassificações repetidas sem piscina (versões antigas do pacote): fica a que tem piscina
+    const withC = new Set(S.dsq.filter(x => x.c).map(x => `${x.l}|${x.d}|${x.k}`));
+    S.dsq = S.dsq.filter(x => x.c || !withC.has(`${x.l}|${x.d}|${x.k}`));
     return { addA, addR, addD };
   }
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
