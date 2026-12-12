@@ -3,7 +3,7 @@
 App web (PWA) para **pais de nadadores**: histórico de tempos sempre à mão, comparação entre atletas, apoio no dia da prova, convite para a família, linha pronta para o Excel e certificado A4.
 
 - 🔒 Os dados ficam **só no telemóvel de cada utilizador** (IndexedDB). Este repositório contém apenas o código, nenhum dado de atletas.
-- 📥 Importa: programa da competição (PDF Splash Meet Manager), resultados (LXF, LEF ou PDF) e histórico/cópia de segurança (ZIP com JSON, ou JSON).
+- 📥 Importa: programa da competição (PDF Splash Meet Manager), resultados (LXF, LEF ou PDF) e histórico/cópia de segurança (PDF com os dados anexados, ZIP ou JSON).
 - 📱 Funciona em Android e iPhone, e também offline depois da primeira abertura.
 
 ## Instalar
@@ -21,7 +21,7 @@ Na primeira utilização a app abre um **tour guiado de 11 passos**. Para o reve
 
 ### Passo a passo
 
-1. **Carregar os dados.** Em **Dados** carregas tudo o que a app usa: o **histórico** (ficheiro ZIP ou JSON, só uma vez), os **resultados** de torneios (LXF ou PDF; entram todos os nadadores), os **tempos de épocas anteriores** (um toque, ver abaixo) e o **programa** da competição (PDF) para o dia da prova. Podes escolher vários ficheiros de uma vez.
+1. **Carregar os dados.** Em **Dados** carregas tudo o que a app usa: o **histórico** (ficheiro PDF, ZIP ou JSON, só uma vez), os **resultados** de torneios (LXF ou PDF; entram todos os nadadores), os **tempos de épocas anteriores** (um toque, ver abaixo) e o **programa** da competição (PDF) para o dia da prova. Podes escolher vários ficheiros de uma vez.
 
    ![Carregar os dados](docs/tour/02.png)
 
@@ -107,4 +107,4 @@ Além dos tempos por época, os **programas** (séries e pistas) podem ser publi
 cd tools && node make_programs.mjs [--pool=C|L] programa.pdf
 ```
 
-Cria `dados/programas/<competição>.json` (só as entradas do FC Porto, em formato compacto) e atualiza o `index.json`. Na app: **Dados → 📅 Programas de competições** (importar/abrir; aviso 🔔 quando um programa já importado muda). O mesmo ficheiro `.json` também pode ser carregado diretamente em *Dados → histórico/cópia de segurança (ZIP com JSON, ou JSON)*.
+Cria `dados/programas/<competição>.json` (só as entradas do FC Porto, em formato compacto) e atualiza o `index.json`. Na app: **Dados → 📅 Programas de competições** (importar/abrir; aviso 🔔 quando um programa já importado muda). O mesmo ficheiro `.json` também pode ser carregado diretamente em *Dados → histórico/cópia de segurança (PDF com os dados anexados, ZIP ou JSON)*.

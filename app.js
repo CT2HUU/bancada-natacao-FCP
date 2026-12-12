@@ -634,13 +634,13 @@ function vData() {
   return `<div class="card"><h2>Carregar dados</h2>
    <button class="big" onclick="$('#f-prog').click()">📄 Programa da competição (PDF)</button>
    <button class="big" onclick="$('#f-res').click()">📊 Resultados (LXF, LEF ou PDF)</button>
-   <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (ZIP ou JSON)</button>
+   <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (PDF, ZIP ou JSON)</button>
    <button class="big wa" onclick="openProgs()">📅 Programas de competições${PGNEW ? ' · 🔔 ' + PGNEW + (PGNEW === 1 ? ' atualização' : ' atualizações') : PGFRESH ? ' · ' + PGFRESH + (PGFRESH === 1 ? ' novo' : ' novos') : ''}</button>
    <button class="big wa" onclick="openPacks()">📚 Tempos de épocas anteriores${PKNEW ? ' · 🔔 ' + PKNEW + (PKNEW === 1 ? ' atualização' : ' atualizações') : ''}</button>
    <p class="muted">Programa: para o dia da prova. Resultados: ficheiro LXF (o mais completo) ou PDF de resultados; traz todos os nadadores. Podes escolher vários ficheiros de uma vez.</p></div>
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
-   <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro. O <b>ZIP</b> passa melhor em telemóveis com restrições da empresa; para carregar, usa «Histórico / cópia de segurança» (aceita ZIP ou JSON).</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo (ZIP)</button><button class="sm" onclick="exportJ(true)">⬇ JSON</button><button class="sm" onclick="openXlsx()">📊 Excel dos atletas</button></div>
+   <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro. O <b>PDF</b> passa em telemóveis com restrições da empresa (os dados vão anexados dentro dele). Para carregar, usa «Histórico / cópia de segurança»: aceita PDF, ZIP ou JSON.</p><button class="sm" onclick="exportJ('pdf')">⬇ Exportar tudo (PDF)</button><button class="sm" onclick="exportJ()">⬇ ZIP</button><button class="sm" onclick="exportJ(true)">⬇ JSON</button><button class="sm" onclick="openXlsx()">📊 Excel dos atletas</button></div>
    <div class="card"><h3>Aspeto</h3><div class="chips">${[['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, n]) => `<button class="${(S.theme || 'system') === k ? 'on' : ''}" onclick="setTheme('${k}')">${n}</button>`).join('')}</div><p class="muted">«Sistema» segue a definição do telemóvel.</p></div>
    <div class="card"><h3>Ajuda</h3><button class="sm" onclick="tourStart()">❓ Ver o tour da app</button></div>
    <div class="card"><h3>Atualizar a app</h3><p class="muted">Se uma novidade não aparece, força a app a ir buscar a versão mais recente (precisa de internet). Os teus dados <b>não</b> são apagados.</p><button class="sm" onclick="appUpdate()">🔄 Atualizar agora</button> <span id="app-ver" class="muted"></span></div>
@@ -653,11 +653,67 @@ function wipe() { const b = $('#wipe'); if (!wipeArmed) { wipeArmed = true; b.te
 // Cópia de segurança: por defeito um ZIP com o JSON lá dentro (alguns telemóveis com restrições corporativas bloqueiam .json)
 async function exportJ(plain) {
   const t = JSON.stringify(S), d = new Date().toISOString().slice(0, 10);
+  if (plain === 'pdf') { const blob = await backupPdf(), name = 'bancada_backup_' + d + '.pdf';
+    if (AND && AND.shareFileB64) { const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); return AND.shareFileB64(name, b64, 'application/pdf'); }
+    return dl(blob, name); }
   if (plain) { if (AND) return AND.shareFile('bancada_backup.json', t); return dl(new Blob([t], { type: 'application/json' }), 'bancada_backup_' + d + '.json'); }
   const z = new JSZip(); z.file('bancada_backup.json', t);
   const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 }, mimeType: 'application/zip' }), name = 'bancada_backup_' + d + '.zip';
   if (AND && AND.shareFileB64) { const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); return AND.shareFileB64(name, b64, 'application/zip'); }
   dl(blob, name);
+}
+// ---- Cópia de segurança em PDF: página de resumo + o JSON (comprimido) anexado dentro do PDF ----
+// (para telemóveis com restrições da empresa que bloqueiam .json e .zip)
+async function deflate(u8) {
+  if (typeof CompressionStream === 'undefined') return null;
+  const cs = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(cs).arrayBuffer());
+}
+async function inflate(u8) {
+  const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(ds).arrayBuffer());
+}
+const latin1 = s => { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a[i] = c < 256 ? c : 63; } return a; };
+async function backupPdf() {
+  const raw = new TextEncoder().encode(JSON.stringify(S)), z = await deflate(raw), data = z || raw;
+  const d = new Date(), stamp = d.toLocaleDateString('pt-PT') + ' ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  const pe = s => s.replace(/[\\()]/g, m => '\\' + m);
+  const lines = [['F2', 20, 'Bancada Natação FCP'], ['F2', 14, 'Cópia de segurança dos dados'], ['F1', 11, ''], ['F1', 11, 'Criada em: ' + stamp],
+    ['F1', 11, Object.keys(S.athletes).length + ' atletas · ' + S.results.length + ' tempos · ' + Object.keys(S.meets).length + ' competições'],
+    ['F1', 11, 'Atletas seguidos: ' + (S.follow || []).map(l => nm(l)).join(', ').slice(0, 300)], ['F1', 11, ''],
+    ['F1', 11, 'Os dados estão anexados dentro deste PDF (bancada_backup.json).'], ['F1', 11, 'Para os carregar: na app, Dados > Histórico / cópia de segurança,'], ['F1', 11, 'e escolhe este ficheiro PDF. Não precisas de o abrir.']];
+  let y = 790, content = 'BT\n';
+  for (const [f, sz, t] of lines) { content += `/${f} ${sz} Tf 1 0 0 1 56 ${y} Tm (${pe(t)}) Tj\n`; y -= sz + 10; }
+  content += 'ET\n';
+  const objs = [], add = o => objs.push(o);
+  add('<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(bancada_backup.json) 7 0 R] >> >> /PageMode /UseAttachments >>');
+  add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  add({ dict: `<< /Length ${content.length} >>`, bytes: latin1(content) });
+  add('<< /Type /Filespec /F (bancada_backup.json) /UF (bancada_backup.json) /Desc (BANCADA-BACKUP) /EF << /F 8 0 R >> >>');
+  add({ dict: `<< /Type /EmbeddedFile /Subtype /application#2Fjson /BancadaBackup true ${z ? '/Filter /FlateDecode ' : ''}/Params << /Size ${raw.length} >> /Length ${data.length} >>`, bytes: data });
+  const parts = [latin1('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')], offs = []; let pos = parts[0].length;
+  const push = u => { parts.push(u); pos += u.length; };
+  objs.forEach((o, i) => {
+    offs.push(pos);
+    if (typeof o === 'string') push(latin1(`${i + 1} 0 obj\n${o}\nendobj\n`));
+    else { push(latin1(`${i + 1} 0 obj\n${o.dict}\nstream\n`)); push(o.bytes); push(latin1('\nendstream\nendobj\n')); }
+  });
+  const xref = pos;
+  push(latin1(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
+  return new Blob(parts, { type: 'application/pdf' });
+}
+// lê o JSON anexado por backupPdf()
+async function jsonFromPdf(u8) {
+  const txt = new TextDecoder('latin1').decode(u8), i = txt.indexOf('/BancadaBackup true');
+  if (i < 0) throw new Error('este PDF não é uma cópia de segurança da Bancada');
+  const dictEnd = txt.indexOf('stream', i), len = +(/\/Length (\d+)/.exec(txt.slice(i, dictEnd)) || [])[1], flate = /\/FlateDecode/.test(txt.slice(i, dictEnd));
+  let st = dictEnd + 6; if (txt[st] === '\r') st++; if (txt[st] === '\n') st++;
+  let data = u8.slice(st, st + len);
+  if (flate) data = await inflate(data);
+  return new TextDecoder().decode(data);
 }
 function dl(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 
@@ -730,7 +786,8 @@ async function importJson(file) {
   try {
     let txt;
     const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-    if (head[0] === 0x50 && head[1] === 0x4b) { // ZIP: lê o primeiro .json lá dentro
+    if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) txt = await jsonFromPdf(new Uint8Array(await file.arrayBuffer())); // %PDF
+    else if (head[0] === 0x50 && head[1] === 0x4b) { // ZIP: lê o primeiro .json lá dentro
       const z = await JSZip.loadAsync(await file.arrayBuffer());
       const f = Object.values(z.files).find(x => !x.dir && /\.json$/i.test(x.name) && !/^__MACOSX\//.test(x.name));
       if (!f) throw new Error('o ZIP não tem nenhum ficheiro JSON');
@@ -752,7 +809,7 @@ async function importJson(file) {
       toast(`${add} tempos${addD ? ' e ' + addD + ' desclassificações' : ''} acrescentados ✓`);
     } else throw new Error('formato');
     pruneMeets(); save(); render();
-  } catch (e) { toast(e instanceof SyntaxError ? 'Ficheiro inválido: não é um JSON nem um ZIP com JSON' : e.message === 'formato' ? 'Ficheiro não reconhecido: não é um histórico nem uma cópia de segurança da Bancada' : 'Erro ao importar: ' + e.message); }
+  } catch (e) { toast(e instanceof SyntaxError ? 'Ficheiro inválido: não é uma cópia de segurança (PDF, ZIP ou JSON)' : e.message === 'formato' ? 'Ficheiro não reconhecido: não é um histórico nem uma cópia de segurança da Bancada' : 'Erro ao importar: ' + e.message); }
 }
 $('#f-prog').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importProgram(f); };
 $('#f-res').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importResults(f); };
