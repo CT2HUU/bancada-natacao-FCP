@@ -67,9 +67,11 @@ const Core = (() => {
       const l = raw.trim(); if (!l) continue;
       if (/^Prova\s+\d+/i.test(l)) {
         m = parseEvLine(l);
+        // estafetas ("Prova 7 Femin., 4 x 100m Estilos"): só contam para a lista de séries, não para entradas individuais
+        if (!m && (m = /^\s*Prova\s+(\d+)\s*,?\s*(Masc\.|Femin\.|Misto)\s*,?\s+(\d)\s*x\s*(\d+)\s*m\s+(\S+)\s*(.*)$/i.exec(l))) m = { no: +m[1], sex: m[2], key: `${m[3]}x${m[4]} ${STROKE[norm(m[5])] || norm(m[5])}`, cat: (m[6] || '').trim(), relay: true };
         if (m) {
           const no = m.no;
-          if (!cur || cur.no !== no) cur = events[no] || (events[no] = { no, sex: m.sex, key: m.key, cat: m.cat, date: cur && cur.date });
+          if (!cur || cur.no !== no) cur = events[no] || (events[no] = { no, sex: m.sex, key: m.key, cat: m.cat, relay: !!m.relay, date: cur && cur.date });
           else if (m.cat && !cur.cat) cur.cat = m.cat;
         } else cur = null;
         heat = null; continue;
@@ -82,7 +84,7 @@ const Core = (() => {
         if (cur.date && !series.some(x => x.ev === cur.no && x.heat === heat.n)) series.push({ ev: cur.no, key: cur.key, sex: cur.sex, cat: cur.cat, date: cur.date, heat: heat.n, heats: heat.of, time: `${cur.date}T${heat.hh}:${heat.mm}:00` });
         continue;
       }
-      if (heat && (m = reEnt.exec(l))) {
+      if (heat && !cur.relay && (m = reEnt.exec(l))) {
         entries.push({
           ev: cur.no, key: cur.key, sex: cur.sex, cat: cur.cat, date: cur.date,
           heat: heat.n, heats: heat.of, time: `${cur.date}T${heat.hh}:${heat.mm}:00`, lane: +m[1],
