@@ -31,7 +31,11 @@ for (const f of args.filter(a => !a.startsWith('--'))) {
   if (!r.entries.length) { console.log(`${path.basename(f)}: sem séries (é o PDF «Programa»?)`); continue; }
   const fcp = r.entries.filter(e => Core.isFCP(e.club)), id = Core.slug(r.name + ' ' + (r.d1 || ''));
   const prog = { name: r.name, place: r.place, city: r.city, d1: r.d1, d2: r.d2, pool: POOL, entries: fcp, series: r.series, total: r.entries.length, venue: vn.venue, address: vn.address, maps: (L.maps && L.maps[0]) || vn.maps };
-  const file = path.join(dir, id + '.json'); let pack = Core.buildProgramPack(id, prog, today);
+  const file = path.join(dir, id + '.json');
+  // link do Maps corrigido à mão (mapsFix): não deixar que o PDF o reponha
+  if (fs.existsSync(file)) { const o = JSON.parse(fs.readFileSync(file, 'utf8')); if (o.mapsFix) { prog.maps = o.maps; prog.address = o.address; } }
+  let pack = Core.buildProgramPack(id, prog, today);
+  if (prog.maps && fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).mapsFix) pack = { ...pack, mapsFix: true };
   if (fs.existsSync(file)) { const o = JSON.parse(fs.readFileSync(file, 'utf8')); if (JSON.stringify({ ...o, updated: '' }) === JSON.stringify({ ...pack, updated: '' })) pack.updated = o.updated; }
   const { athletes, entries, series, ...head } = pack;
   fs.writeFileSync(file, JSON.stringify(head).slice(0, -1) + ',"athletes":[\n' + athletes.map(x => JSON.stringify(x)).join(',\n') + '\n],"entries":[\n' + entries.map(x => JSON.stringify(x)).join(',\n') + '\n]' + (series ? ',"series":[\n' + series.map(x => JSON.stringify(x)).join(',\n') + '\n]' : '') + '}\n');
