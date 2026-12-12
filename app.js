@@ -634,13 +634,13 @@ function vData() {
   return `<div class="card"><h2>Carregar dados</h2>
    <button class="big" onclick="$('#f-prog').click()">📄 Programa da competição (PDF)</button>
    <button class="big" onclick="$('#f-res').click()">📊 Resultados (LXF, LEF ou PDF)</button>
-   <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (JSON)</button>
+   <button class="big" onclick="$('#f-json').click()">👪 Histórico / cópia de segurança (ZIP ou JSON)</button>
    <button class="big wa" onclick="openProgs()">📅 Programas de competições${PGNEW ? ' · 🔔 ' + PGNEW + (PGNEW === 1 ? ' atualização' : ' atualizações') : PGFRESH ? ' · ' + PGFRESH + (PGFRESH === 1 ? ' novo' : ' novos') : ''}</button>
    <button class="big wa" onclick="openPacks()">📚 Tempos de épocas anteriores${PKNEW ? ' · 🔔 ' + PKNEW + (PKNEW === 1 ? ' atualização' : ' atualizações') : ''}</button>
    <p class="muted">Programa: para o dia da prova. Resultados: ficheiro LXF (o mais completo) ou PDF de resultados; traz todos os nadadores. Podes escolher vários ficheiros de uma vez.</p></div>
    ${p ? `<div class="card"><h3>Competição ativa</h3><b>${esc(p.name)}</b><label>Piscina<select onchange="prog().pool=this.value;save();render()"><option value="C" ${p.pool !== 'L' ? 'selected' : ''}>Curta (25 m)</option><option value="L" ${p.pool === 'L' ? 'selected' : ''}>Longa (50 m)</option></select></label>
    <label>Ir para a câmara de chamada (minutos antes)<input type="number" min="0" max="60" value="${S.callMin}" onchange="S.callMin=+this.value||0;save()"></label></div>` : ''}
-   <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro.</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo</button><button class="sm" onclick="openXlsx()">📊 Excel dos atletas</button></div>
+   <div class="card"><h3>Cópia de segurança</h3><p class="muted">Guarda os dados deste telemóvel ou passa-os para outro. O <b>ZIP</b> passa melhor em telemóveis com restrições da empresa; para carregar, usa «Histórico / cópia de segurança» (aceita ZIP ou JSON).</p><button class="sm" onclick="exportJ()">⬇ Exportar tudo (ZIP)</button><button class="sm" onclick="exportJ(true)">⬇ JSON</button><button class="sm" onclick="openXlsx()">📊 Excel dos atletas</button></div>
    <div class="card"><h3>Aspeto</h3><div class="chips">${[['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, n]) => `<button class="${(S.theme || 'system') === k ? 'on' : ''}" onclick="setTheme('${k}')">${n}</button>`).join('')}</div><p class="muted">«Sistema» segue a definição do telemóvel.</p></div>
    <div class="card"><h3>Ajuda</h3><button class="sm" onclick="tourStart()">❓ Ver o tour da app</button></div>
    <div class="card"><h3>Atualizar a app</h3><p class="muted">Se uma novidade não aparece, força a app a ir buscar a versão mais recente (precisa de internet). Os teus dados <b>não</b> são apagados.</p><button class="sm" onclick="appUpdate()">🔄 Atualizar agora</button> <span id="app-ver" class="muted"></span></div>
@@ -650,7 +650,16 @@ function vData() {
 }
 let wipeArmed = false;
 function wipe() { const b = $('#wipe'); if (!wipeArmed) { wipeArmed = true; b.textContent = 'Toca outra vez para confirmar'; setTimeout(() => { wipeArmed = false; if ($('#wipe')) $('#wipe').textContent = 'Apagar todos os dados'; }, 4000); return; } S = Core.newState(); save(); wipeArmed = false; toast('Dados apagados'); go('home'); }
-function exportJ() { const t = JSON.stringify(S); if (AND) return AND.shareFile('bancada_backup.json', t); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = 'bancada_backup.json'; a.click(); }
+// Cópia de segurança: por defeito um ZIP com o JSON lá dentro (alguns telemóveis com restrições corporativas bloqueiam .json)
+async function exportJ(plain) {
+  const t = JSON.stringify(S), d = new Date().toISOString().slice(0, 10);
+  if (plain) { if (AND) return AND.shareFile('bancada_backup.json', t); return dl(new Blob([t], { type: 'application/json' }), 'bancada_backup_' + d + '.json'); }
+  const z = new JSZip(); z.file('bancada_backup.json', t);
+  const blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 }, mimeType: 'application/zip' }), name = 'bancada_backup_' + d + '.zip';
+  if (AND && AND.shareFileB64) { const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); return AND.shareFileB64(name, b64, 'application/zip'); }
+  dl(blob, name);
+}
+function dl(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
 
 // ---------- Importação ----------
 let pdfjsP;
@@ -719,7 +728,15 @@ async function importResults(files) {
 }
 async function importJson(file) {
   try {
-    const j = JSON.parse(await file.text());
+    let txt;
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (head[0] === 0x50 && head[1] === 0x4b) { // ZIP: lê o primeiro .json lá dentro
+      const z = await JSZip.loadAsync(await file.arrayBuffer());
+      const f = Object.values(z.files).find(x => !x.dir && /\.json$/i.test(x.name) && !/^__MACOSX\//.test(x.name));
+      if (!f) throw new Error('o ZIP não tem nenhum ficheiro JSON');
+      txt = await f.async('string');
+    } else txt = await file.text();
+    const j = JSON.parse(txt);
     if (j.kind === 'programa' && j.entries && j.athletes) { const m = applyProgramPack(j, false); pruneMeets(); save(); render(); toast(`Programa carregado: ${m.n} entradas do FC Porto (${m.fol} dos seguidos) ✓`); return; }
     if (j.kind === 'historico' || (j.athletes && Array.isArray(j.results))) {  // histórico (lista) ou cópia de segurança exportada (objeto)
       const ath = {}; (Array.isArray(j.athletes) ? j.athletes : Object.values(j.athletes)).forEach(a => ath[a.lic] = a);
@@ -735,7 +752,7 @@ async function importJson(file) {
       toast(`${add} tempos${addD ? ' e ' + addD + ' desclassificações' : ''} acrescentados ✓`);
     } else throw new Error('formato');
     pruneMeets(); save(); render();
-  } catch (e) { toast(e instanceof SyntaxError ? 'Ficheiro inválido: não é um ficheiro JSON' : e.message === 'formato' ? 'Ficheiro não reconhecido: não é um histórico nem uma cópia de segurança da Bancada' : 'Erro ao importar: ' + e.message); }
+  } catch (e) { toast(e instanceof SyntaxError ? 'Ficheiro inválido: não é um JSON nem um ZIP com JSON' : e.message === 'formato' ? 'Ficheiro não reconhecido: não é um histórico nem uma cópia de segurança da Bancada' : 'Erro ao importar: ' + e.message); }
 }
 $('#f-prog').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importProgram(f); };
 $('#f-res').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importResults(f); };
