@@ -264,6 +264,8 @@ async function appUpdate() {
     clearTimeout(saveT); try { await IDB.set('state', S); } catch (e) { try { localStorage.setItem('bancada_state', JSON.stringify(S)); } catch (_) {} }
     if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
     if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    // força o browser a ir buscar de novo cada ficheiro (ignora a cache HTTP de ~10 min do GitHub Pages)
+    await Promise.all(['./', './index.html', './style.css', './core.js', './excel.js', './app.js', './tour.js', './sw.js'].map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
   } catch (e) {}
   location.href = location.pathname + '?u=' + Date.now();
 }
