@@ -63,13 +63,29 @@ function lineChart(series, mark) {
   let g = `<line x1="${P}" x2="${W - 8}" y1="${Y(mn)}" y2="${Y(mn)}" stroke="#16a34a" stroke-dasharray="3 3"/><text x="2" y="${Y(mn) + 3}" font-size="9" fill="#16a34a">${fmt(mn)}</text><text x="2" y="${H - 6}" font-size="9" fill="#888">${fmt(mx)}</text>`;
   series.forEach((s, i) => {
     const c = s.color || COLORS[i % 4];
-    g += `<path d="${s.pts.map((p, j) => (j ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.t).toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2.2"/>` + s.pts.map(p => `<circle cx="${X(p.d).toFixed(1)}" cy="${Y(p.t).toFixed(1)}" r="3.4" fill="${p.t === mn ? '#16a34a' : c}"/>`).join('');
+    g += `<path d="${s.pts.map((p, j) => (j ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.t).toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="2.2"/>` + s.pts.map(p => `<circle class="pt" data-tip="${esc((series.length > 1 ? s.name + ' · ' : '') + dmy(p.d) + ' · ' + fmt(p.t))}" cx="${X(p.d).toFixed(1)}" cy="${Y(p.t).toFixed(1)}" r="3.4" fill="${p.t === mn ? '#16a34a' : c}"/>`).join('');
   });
   if (mark) g += `<line x1="${P}" x2="${W - 8}" y1="${Y(mark)}" y2="${Y(mark)}" stroke="#f59e0b" stroke-dasharray="2 3"/>`;
   const dl = ds.length > 1 ? `<text x="${P}" y="${H - 6}" font-size="9" fill="#888" dx="30">${dmy(ds[0])}</text><text x="${W - 8}" y="${H - 6}" font-size="9" fill="#888" text-anchor="end">${dmy(ds[ds.length - 1])}</text>` : '';
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Evolução dos tempos">${g}${dl}</svg>` +
+  return `<div class="chartw"><svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Evolução dos tempos (toca num ponto para ver a data e o tempo)">${g}${dl}</svg><div class="tip" hidden></div></div>` +
     (series.length > 1 ? `<div class="leg">${series.map((s, i) => `<span><i style="background:${s.color || COLORS[i % 4]}"></i>${esc(s.name)}</span>`).join('')}</div>` : '');
 }
+
+// Toque no gráfico: mostra data e tempo do ponto mais próximo
+document.addEventListener('click', ev => {
+  document.querySelectorAll('.chartw .tip').forEach(t => { t.hidden = true; });
+  document.querySelectorAll('.chartw .pt.sel').forEach(c => c.classList.remove('sel'));
+  const svg = ev.target.closest && ev.target.closest('.chartw svg'); if (!svg) return;
+  const pts = [...svg.querySelectorAll('.pt')]; if (!pts.length) return;
+  let best = null, bd = Infinity;
+  pts.forEach(c => { const r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - ev.clientX, dy = r.top + r.height / 2 - ev.clientY, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = c; } });
+  if (!best || bd > 45 * 45) return;
+  const w = svg.parentNode, tip = w.querySelector('.tip'), r = best.getBoundingClientRect(), wr = w.getBoundingClientRect();
+  best.classList.add('sel'); tip.textContent = best.dataset.tip; tip.hidden = false;
+  const x = r.left + r.width / 2 - wr.left, tw = tip.offsetWidth;
+  tip.style.left = Math.max(0, Math.min(wr.width - tw, x - tw / 2)) + 'px';
+  const y = r.top - wr.top; tip.style.top = (y > 40 ? y - tip.offsetHeight - 8 : y + 16) + 'px';
+});
 
 // ---------- Render ----------
 function render() {
