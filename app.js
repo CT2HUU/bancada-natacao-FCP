@@ -186,7 +186,7 @@ function vHome() {
       <div class="big2 cd" data-t="${t}">${Core.countdown(t - now)}</div>
       <div><b>${esc(entryName(nx))}</b> vai nadar <b>${esc(nx.key)}</b></div>
       <div class="muted2">série ${nx.heat}/${nx.heats} · pista ${nx.lane} · às ${hhmm(t)}${dl ? ' <small>(programa ' + nx.time.slice(11, 16) + ', ' + (dl > 0 ? '+' : '−') + Math.abs(dl) + ' min)</small>' : ''}</div>
-      <div class="muted2">Ir para a câmara de chamada às <b>${hhmm(t - S.callMin * 60000)}</b></div></button>
+      <div class="muted2">${heroTarget(nx, p.pool || 'C')}</div></button>
       <div class="chips">${alarmBtn(nx, 'big wa')}</div>`;
   } else h += `<div class="card"><p>Sem mais provas pendentes para os atletas seguidos${L.length ? ' — vê abaixo os tempos por lançar.' : '.'}</p></div>`;
   h += deltaBox();
@@ -392,6 +392,16 @@ function tacBlock(e, pool) {
   const grp = tacGroup(e.lic); if (!grp) return '';
   const ev = Core.tacEval(S, TAC, e.lic, e.key, pool, grp); if (!ev.length) return '';
   return `<p><b>🎯 TAC ${esc(grp)}</b> <span class="muted">(piscina ${poolName(pool)})</span><br>${ev.map(x => `<b>${esc(x.short)}:</b> ${x.best == null ? 'sem tempo válido · TAC ' + fmt(x.tac) : x.delta <= 0 ? '<span class="ok">✓ conseguido (margem ' + fmtSec(-x.delta) + ')</span> · TAC ' + fmt(x.tac) : 'faltam <b>' + fmtSec(x.delta) + '</b> · TAC ' + fmt(x.tac) + ' · melhor válido ' + fmt(x.best)}`).join('<br>')}</p>`;
+}
+// Quadro «Próxima prova»: tempo a bater (melhor pessoal na piscina) + TAC Zonal e Nacional
+function heroTarget(e, pool) {
+  const an = Core.analyse(Core.history(S, e.lic, e.key, pool).filter(r => !(r.m === S.current && r.d === e.date)));
+  const best = an ? an.best : e.seed || null;
+  let s = 'Tempo a bater <b>' + (best ? fmt(best) : '—') + '</b>' + (!an && e.seed ? ' <small>(inscrição)</small>' : '');
+  const grp = tacGroup(e.lic), ev = grp ? Core.tacEval(S, TAC, e.lic, e.key, pool, grp) : [];
+  const one = (kind, lbl) => { const xs = ev.filter(x => x.kind === kind); return xs.map(x => `TAC ${xs.length > 1 ? esc(x.short) : lbl} <b>${fmt(x.tac)}</b>${x.delta != null && x.delta <= 0 ? ' ✓' : ''}`); };
+  const tl = [...one('Z', 'Zonal'), ...one('N', 'Nacional')];
+  return s + (tl.length ? ' · ' + tl.join(' · ') : '');
 }
 function tacText(e, pool) {
   const grp = tacGroup(e.lic); if (!grp) return '';
