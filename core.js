@@ -350,7 +350,8 @@ const Core = (() => {
     return tac.groups[group].map(id => {
       const cat = tac.cats.find(x => x.id === id), target = table[id];
       if (!cat || !target) return null;
-      const valid = S.results.filter(r => r.l === lic && r.k === key && (r.c || 'C') === pool && r.d >= cat.from && r.d <= cat.to);
+      const s0 = tac.season ? tac.season.slice(0, 4) + '-09-01' : '', from = cat.from > s0 ? cat.from : s0; // só contam tempos da época presente
+      const valid = S.results.filter(r => r.l === lic && r.k === key && (r.c || 'C') === pool && r.d >= from && r.d <= cat.to);
       const best = valid.length ? Math.min(...valid.map(r => r.t)) : null;
       return { id, short: cat.short, kind: cat.kind, comp: cat.comp, from: cat.from, to: cat.to, tac: target, best, delta: best == null ? null : best - target };
     }).filter(Boolean);
